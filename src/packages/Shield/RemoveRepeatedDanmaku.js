@@ -307,13 +307,11 @@ function updateRepeatedDanmakuCount(group) {
   if (node.style.getPropertyValue(repeatedDanmakuFontSize) !== targetFontSize) {
     state.fontAnimation?.cancel();
     node.style.setProperty(repeatedDanmakuFontSize, targetFontSize);
-    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      // 独立插值字号，保留播放器用于移动弹幕的 transform 动画。
-      state.fontAnimation = node.animate(
-        [{ [repeatedDanmakuFontSize]: currentFontSize }, { [repeatedDanmakuFontSize]: targetFontSize }],
-        { duration: 500, easing: "ease" }
-      );
-    }
+    // 用户开启放大后，独立插值字号，保留播放器的 transform 动画。
+    state.fontAnimation = node.animate(
+      [{ [repeatedDanmakuFontSize]: currentFontSize }, { [repeatedDanmakuFontSize]: targetFontSize }],
+      { duration: 500, easing: "ease" }
+    );
   }
   node.dataset.repeatCount = group.count;
   node.classList.remove("danmaku-combo-animation");
