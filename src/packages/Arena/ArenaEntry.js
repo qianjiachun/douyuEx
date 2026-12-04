@@ -1,5 +1,5 @@
 const ArenaEntryGuideSeenKey = "ExSave_ArenaEntryGuideSeen";
-const ArenaEntryGuideVersion = 2;
+const ArenaEntryGuideVersion = 3;
 const ArenaMenuIcon = "data:image/svg+xml," + encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">' +
     '<path d="M2 14 3.8 24Q16 33 28.2 24L30 14" fill="#258394" stroke="#183348" stroke-width="2.2" stroke-linejoin="round"/>' +
@@ -126,17 +126,18 @@ function Arena_showEntryGuide(root) {
     guide.setAttribute("aria-labelledby", "ex-arena-guide-title");
     guide.setAttribute("closedby", "none");
     guide.innerHTML = `
-        <header><h2 id="ex-arena-guide-title">场馆模式</h2><button type="button" aria-label="关闭场馆模式引导" autofocus>×</button></header>
+        <header><h2 id="ex-arena-guide-title">场馆模式 v2</h2><button type="button" aria-label="关闭场馆模式引导" autofocus>×</button></header>
         <div class="ex-arena-guide-content">
             <div class="ex-arena-guide-views">
-                <figure><img width="624" height="351" src="data:image/webp;base64,__DOUYUEX_GUIDE_OVERVIEW_WEBP__" alt="俯瞰全馆，看台上的彩色荧光棒环绕中央比赛台">
-                    <figcaption><strong>从全馆挑座位</strong><p>拖动环顾全场，点看台或包厢，再点一个空座落座。</p></figcaption></figure>
-                <figure><img width="624" height="351" src="data:image/webp;base64,__DOUYUEX_GUIDE_STANDS_WEBP__" alt="观众在看台上挥动彩色荧光棒，前方大屏正在直播比赛">
-                    <figcaption><strong>坐上看台一起应援</strong><p>和邻座一起挥动荧光棒、举起围巾，在看台上看大屏直播。</p></figcaption></figure>
+                <figure><img width="624" height="351" src="data:image/webp;base64,__DOUYUEX_GUIDE_DRESS__" alt="试衣间里的坐席人物与换装选项"><figcaption><strong>穿上你的队服</strong><p>打开「我的形象」，试穿后保存。</p></figcaption></figure>
+                <figure><img width="624" height="351" src="data:image/webp;base64,__DOUYUEX_GUIDE_OVERVIEW_WEBP__" alt="自由镜头从侧面看两队比赛席">
+                    <figcaption><strong>飞到比赛台旁</strong><p>打开「自由镜头」，从舞台侧面看十位选手，随时回到原位。</p></figcaption></figure>
+                <figure><img width="624" height="351" src="data:image/webp;base64,__DOUYUEX_GUIDE_STANDS_WEBP__" alt="坐席前方的灯浪沿看台传播">
+                    <figcaption><strong>点亮你的看台</strong><p>落座后打开「互动」，发起灯浪或加入应援。</p></figcaption></figure>
             </div>
             <div class="ex-arena-guide-actions">
                 <p class="ex-arena-guide-path">播放器工具栏<span><img width="18" height="18" src="data:image/svg+xml,${encodeURIComponent(PokeballIcon_svg)}" alt="">精灵球菜单</span><b aria-hidden="true">›</b><span><img width="20" height="20" src="${ArenaMenuIcon}" alt="">场馆模式</span></p>
-                <button type="button" class="ex-arena-guide-enter">进入场馆模式</button>
+                <button type="button" class="ex-arena-guide-enter">进入场馆</button>
             </div>
         </div>`;
     (document.fullscreenElement || document.body).append(guide);

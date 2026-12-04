@@ -17,7 +17,7 @@ class ArenaConnection {
             else h.local();
         },3000);
         ws.binaryType="arraybuffer";
-        ws.onopen = () => this.send({type:"join", version:3, profile:h.profile(), resume:this.token});
+        ws.onopen = () => this.send({type:"join", version:3, seatCapacity:Arena_catalog().capacity, profile:h.profile(), resume:this.token});
         ws.onmessage = e => {
             if (!h.valid()) return;
             let data;
@@ -32,7 +32,7 @@ class ArenaConnection {
             const catalog = Arena_catalog();
             if (data.type === "occupied") {
                 if(catalog.blockAt(data.seat) && data.profile) h.change(data.seat,catalog.profile(data.profile));
-                h.rejected();h.refresh();return;
+                h.rejected(data.seat);h.refresh();return;
             }
             if (data.type === "seat" && catalog.blockAt(data.seat)) return h.seated(data.seat);
             if (data.type !== "snapshot" && data.type !== "patch") return;
@@ -49,6 +49,8 @@ class ArenaConnection {
                 this.syncing = false;
                 this.token = data.token;
                 this.ready = true;
+                this.seatCapacity=Number.isInteger(data.seatCapacity)?Math.min(data.seatCapacity,catalog.capacity):catalog.legacyCapacity;
+                this.reactions = new Set(Array.isArray(data.reactions) ? data.reactions : ["clap","scarf","wave"]);
                 this.delay = 1000;
                 h.reset();
             } else {
@@ -67,9 +69,9 @@ class ArenaConnection {
                 h.resumed(catalog.blockAt(data.seat) ? data.seat : null);
                 this.send({type:"profile", profile:h.profile()});
             }
-            if (Array.isArray(data.events)) for (const [id,kind,time,direction] of data.events) {
-                if (catalog.blockAt(id) && ["clap","scarf","wave"].includes(kind))
-                    h.effect(id,kind,Math.max(0,Date.now()+this.offset-time),direction);
+            if (Array.isArray(data.events)) for (const [id,kind,time,detail] of data.events) {
+                if (catalog.blockAt(id) && catalog.reactions.includes(kind) && Number.isFinite(time))
+                    h.effect(id,kind,Math.max(0,Date.now()+this.offset-time),detail);
             }
             h.status("同场 " + data.count + " 人");
             if(data.type==="snapshot")h.refresh();else if(data.seats.length)h.refresh(data.seats.map(row=>row[0]));

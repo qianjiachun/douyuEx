@@ -68,49 +68,103 @@ function Arena_mountNative(nodes) {
 // Douyu measures the projected rectangle when it creates a scrolling animation.
 // Keep its clock and styles, but travel across the video's local coordinate space.
 function Arena_bindDanmakuTrack(track) {
-    const originals=new WeakMap();
+    const originals=new WeakMap(),routes=new WeakMap();
+    const screen=track.closest("[data-ex-arena-screen]");
+    const higher=screen?.querySelector("#comment-higher-container");
+    const menus=screen?.querySelector("#comment-dzjy-container");
+    let pointed,hoverX=0,placed;
+    function point(event){
+        const item=event.target.closest("[data-comment-uuid]");
+        if(!item)return;
+        pointed=item;hoverX=event.offsetX;
+        for(let el=event.target;el!==item && item.contains(el);el=el.offsetParent){
+            if(!el.offsetParent)break;
+            hoverX+=el.offsetLeft;
+        }
+    }
+    // Compare layout coordinates before the screen's perspective transform.
+    function origin(el){
+        let x=0,y=0;
+        for(;el && el!==screen;el=el.offsetParent){
+            x+=el.offsetLeft+el.clientLeft-el.scrollLeft;
+            y+=el.offsetTop+el.clientTop-el.scrollTop;
+        }
+        return {x,y};
+    }
+    function placeMenu(){
+        const menu=menus?.querySelector(':scope > [class^="btnscontainer-"]');
+        if(!menu || !higher || !menu.offsetParent)return;
+        const item=higher.contains(pointed)?pointed:higher.querySelector("[data-comment-uuid]");
+        if(!item)return;
+        const box=origin(higher),parent=origin(menu.offsetParent),itemPos=origin(item);
+        const transform=getComputedStyle(item).transform;
+        const shift=transform==="none"?{m41:0,m42:0}:new DOMMatrixReadOnly(transform);
+        const x=itemPos.x+shift.m41,y=itemPos.y+shift.m42;
+        const width=menu.offsetWidth,height=menu.offsetHeight;
+        const tip=x+Math.min(item.offsetWidth,Math.max(0,pointed===item?hoverX:item.offsetWidth/2));
+        const left=Math.max(box.x,Math.min(box.x+higher.clientWidth-width,tip-width/2));
+        const below=y+item.offsetHeight;
+        const above=below+height>box.y+higher.clientHeight && y-height>=box.y;
+        menu.style.setProperty("--arena-menu-left",left-parent.x+"px");
+        menu.style.setProperty("--arena-menu-top",(above?y-height:below)-parent.y+"px");
+        menu.setAttribute("data-ex-arena-menu","");placed=menu;
+    }
     function align(animation) {
-        const effect=animation.effect;
-        if (!effect?.target?.hasAttribute("data-comment-uuid") || originals.has(effect)) return;
+        const effect=animation.effect,node=effect?.target;
+        if (!node?.hasAttribute("data-comment-uuid") || originals.has(effect))return;
         const frames=effect.getKeyframes();
         if (frames.length!==2) return;
-        const start=/^translateX\(([\d.]+px)\)$/.exec(frames[0].transform);
-        const end=/^translateX\((-[\d.]+px)\)$/.exec(frames[1].transform);
+        const start=/^translateX\((-?[\d.]+)px\)$/.exec(frames[0].transform);
+        const end=/^translateX\((-[\d.]+)px\)$/.exec(frames[1].transform);
         if (!start || !end) return;
+        const x=Number(start[1]),exit=Number(end[1]);
+        let route=routes.get(node);
+        if(!route || route.uuid!==node.dataset.commentUuid){
+            if(x<=0)return;
+            route={uuid:node.dataset.commentUuid,entry:x,exit,width:node.offsetWidth};
+            routes.set(node,route);
+        }
+        // Douyu recreates the animation on mouseout, starting at its paused X.
+        // Map that native position to the same fraction of the local track.
+        const remaining=Math.max(0,Math.min(1,(x-route.exit)/(route.entry-route.exit)));
+        const localStart=`calc(var(--arena-track-width, ${route.entry}px) * ${remaining} - ${route.width*(1-remaining)}px)`;
         originals.set(effect,frames);
         effect.setKeyframes([
-            {...frames[0],transform:`translateX(var(--arena-track-width, ${start[1]}))`},
-            {...frames[1],transform:`translateX(var(--arena-track-end, ${end[1]}))`}
+            {...frames[0],transform:`translateX(${localStart})`},
+            {...frames[1],transform:`translateX(-${route.width}px)`}
         ]);
     }
     function sync() {
         for (const animation of track.getAnimations({subtree:true})) align(animation);
+        if(higher?.childElementCount)for(const animation of higher.getAnimations({subtree:true}))align(animation);
+        if(menus?.childElementCount)placeMenu();
     }
-    const added=new Set();
-    let frame=0;
     const observer=new MutationObserver(records=>{
         for (const record of records) {
             for (const node of record.addedNodes) {
-                if (node.nodeType===1) added.add(node);
+                if (node.nodeType===1 && node.hasAttribute("data-comment-uuid"))node.getAnimations().forEach(align);
             }
         }
-        if (!frame && added.size) frame=requestAnimationFrame(()=>{
-            frame=0;
-            for (const node of added) {
-                if (node.parentElement===track) node.getAnimations().forEach(align);
-            }
-            added.clear();
-        });
+        if(menus?.childElementCount)placeMenu();
     });
     track.setAttribute("data-ex-arena-track","");
     observer.observe(track,{childList:true});
+    if(higher)observer.observe(higher,{childList:true});
+    if(menus)observer.observe(menus,{childList:true});
+    track.addEventListener("mouseover",point,true);
+    higher?.addEventListener("mouseover",point,true);
     return {sync,close() {
         observer.disconnect();
-        cancelAnimationFrame(frame);
+        track.removeEventListener("mouseover",point,true);
+        higher?.removeEventListener("mouseover",point,true);
+        if(placed){
+            placed.removeAttribute("data-ex-arena-menu");
+            placed.style.removeProperty("--arena-menu-left");placed.style.removeProperty("--arena-menu-top");
+        }
         track.removeAttribute("data-ex-arena-track");
-        for (const animation of track.getAnimations({subtree:true})) {
+        for (const animation of [...track.getAnimations({subtree:true}),...(higher?.getAnimations({subtree:true})??[])]) {
             const frames=originals.get(animation.effect);
-            if (frames) animation.effect.setKeyframes(frames);
+            if(frames)animation.effect.setKeyframes(frames);
         }
     }};
 }

@@ -23,12 +23,14 @@ class ArenaScene {
     constructor(field, screen, people, selectBlock, prepared) {
         this.field=field; this.screen=screen; this.people=people; this.selectBlock=selectBlock;
         this.events=new AbortController(); this.near=new Map(); this.actions=new Map();
+        this.flyKeys=new Set();this.lightSeats=new Map();this.lightRows=new Map();
         this.seat=null; this.mode="overview"; this.orbit=.38; this.elevation=.69; this.distance=157;
         this.zoom=68; this.face=0; this.ratio=Math.min(window.devicePixelRatio||1,1.2);
         this.world=prepared.world;
         try {
             this.renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});
-            this.renderer.setClearColor(0x080e18); this.renderer.setPixelRatio(this.ratio);
+            this.interiorSky=new THREE.Color(0x080e18);this.exteriorSky=new THREE.Color(0x92a7b3);this.sky=this.interiorSky.clone();
+            this.renderer.setClearColor(this.interiorSky); this.renderer.setPixelRatio(this.ratio);
             Arena_lighting(this.world);
             this.camera=new THREE.PerspectiveCamera(52,1,.08,500);
             this.clip=new THREE.Matrix4(); this.corners=[new THREE.Vector4(),new THREE.Vector4(),new THREE.Vector4()];
@@ -46,31 +48,49 @@ class ArenaScene {
     makeCrowd() {
         const geo=new THREE.BufferGeometry(), count=Arena_catalog().capacity;
         this.attributes={};
-        for(const [name,size] of [["position",3],["color",3],["animation",2],["scarfColor",3],["glowColor",3]]) {
+        for(const [name,size] of [["position",3],["color",3],["animation",2],["scarfColor",3],["glowColor",3],["figure",3],["rowPulse",1]]) {
             const attr=new THREE.BufferAttribute(new Float32Array(count*size),size).setDynamic(true);
             geo.addAttribute(name,attr); this.attributes[name]=attr;
         }
         geo.setDrawRange(0,0);
-        this.uniforms={scale:{value:500},now:{value:0},wave:{value:-20},angle:{value:0},direction:{value:1}};
+        this.uniforms={scale:{value:500},now:{value:0},wave:{value:-20},angle:{value:0},direction:{value:1},lightStart:{value:-20},lightAngle:{value:0}};
         const material=new THREE.ShaderMaterial({uniforms:this.uniforms,vertexShader:`
             attribute vec3 color; attribute vec2 animation;
-            attribute vec3 scarfColor,glowColor;
+            attribute vec3 scarfColor,glowColor,figure; attribute float rowPulse; varying float fitted;
+            varying vec3 skin,hair; varying float front;
             varying vec3 glow; varying float sway,pixel;
-            uniform float scale,now,wave,angle,direction; varying vec3 shirt,scarf; varying float lift,motion;
+            uniform float scale,now,wave,angle,direction,lightStart,lightAngle; varying vec3 shirt,scarf; varying float lift,motion;
+            vec3 unpackTint(float tint){
+                return vec3(floor(tint/65536.),mod(floor(tint/256.),256.),mod(tint,256.))/255.;
+            }
             void main(){
-                float delta=mod(direction*(atan(position.x,position.z)-angle)+6.2831853,6.2831853);
+                skin=unpackTint(figure.y);hair=unpackTint(figure.z);
+                vec2 toEye=cameraPosition.xz-position.xz;
+                front=dot(-position.xz,toEye)/max(.001,length(position.xz)*length(toEye));
+                float bearing=atan(position.x,position.z);
+                float delta=mod(direction*(bearing-angle)+6.2831853,6.2831853);
                 float phase=(now-wave)-delta/1.05;
                 float rise=max(0.,1.-abs(phase-.3)/.3);
                 float age=now-animation.x;
-                lift=(age>=0. && age<1.9)?animation.y:0.; motion=lift>1.5?sin(clamp(age/.32,0.,1.)*1.57):(.5+.5*cos(age*18.)); scarf=scarfColor;
+                float duration=animation.y>2.5?.72:1.9;
+                lift=(age>=0. && age<duration)?animation.y:0.;
+                motion=lift>2.5?smoothstep(0.,.18,age)*(1.-smoothstep(.18,.72,age)):
+                    lift>1.5?smoothstep(0.,.34,min(age,1.9-age)):(.5+.5*cos(age*12.566)); scarf=scarfColor;
                 vec4 mv=modelViewMatrix*vec4(position+vec3(0.,.38*rise,0.),1.);
                 gl_Position=projectionMatrix*mv;
                 gl_PointSize=clamp(scale/max(.1,-mv.z),2.,48.); shirt=color;
-                pixel=1./gl_PointSize; glow=glowColor;
+                pixel=1./gl_PointSize;
+                float since=now-rowPulse;
+                float pulse=since>=0. && since<1.8?sin(3.14159*since/1.8):0.;
+                float lightPhase=now-lightStart-mod(bearing-lightAngle+6.2831853,6.2831853)*.80;
+                float wash=smoothstep(0.,.18,lightPhase)*(1.-smoothstep(.32,.95,lightPhase));
+                glow=mix(glowColor,vec3(.70,1.,.98),max(wash,pulse));
+                shirt=mix(shirt,vec3(.43,.94,.90),wash*.8)+pulse*.48; fitted=figure.x;
                 sway=sin(now*2.4+position.x*2.9+position.z*1.3);
             }`,fragmentShader:`
             varying vec3 shirt,scarf; varying float lift,motion;
-            varying vec3 glow; varying float sway,pixel;
+            varying vec3 glow; varying float sway,pixel,fitted;
+            varying vec3 skin,hair; varying float front;
             void main(){
                 vec2 p=gl_PointCoord; vec3 col=shirt;
                 if(lift<.5 && p.x>.48){
@@ -83,10 +103,11 @@ class ArenaScene {
                         gl_FragColor=vec4(mix(glow*.48,glow*.76+vec3(.24),core),1.);return;
                     }
                 }
-                if(distance(p,vec2(.5,.24))<.18) col=vec3(.81,.63,.49);
-                else if(lift>1.5 && abs(p.y-(.45-.34*motion))<.055 && abs(p.x-.5)<.43) col=scarf;
-                else if(lift>.5 && abs(abs(p.x-.5)-(.15+.18*motion))<.06 && p.y>.25 && p.y<.56) col=vec3(.81,.63,.49);
-                else if(p.y<.39||p.y>.86||abs(p.x-.5)>.28) discard;
+                if(lift>2.5 && distance(p,vec2(.72+.10*motion,.58-.33*motion))<.075) col=skin;
+                else if(lift>1.5 && lift<2.5 && abs(p.y-(.61-.54*motion))<.050 && abs(p.x-.5)<.43) col=scarf;
+                else if(distance(p,vec2(.5,.265))<.19) col=p.y<.30-.08*front+.22*abs(p.x-.5)?hair:skin;
+                else if(lift>.5 && lift<1.5 && abs(abs(p.x-.5)-(.045+.36*motion))<.068 && p.y>.35 && p.y<.55) col=skin;
+                else if(p.y<.39||p.y>.86||abs(p.x-.5)>.28-fitted*(.022+.045*(1.-smoothstep(.0,.22,abs(p.y-.65))))) discard;
                 gl_FragColor=vec4(col*vec3(.55,.61,.69),1.);
             }`});
         this.crowd=new THREE.Points(geo,material); this.crowd.frustumCulled=false;this.world.add(this.crowd);
@@ -134,7 +155,60 @@ class ArenaScene {
             else this.zoom=Math.max(29,Math.min(78,this.zoom+Math.sign(e.deltaY)*3));
             this.invalidate();
         },{passive:false,capture:true,...opts});
-        document.addEventListener("visibilitychange",()=>{if(!document.hidden)this.invalidate();},opts);
+        const stopFlying=()=>this.flyKeys.clear();
+        const moveKeys=["KeyW","KeyS","KeyA","KeyD","Space","KeyC"];
+        document.addEventListener("keydown",e=>{
+            if(this.mode!=="fly" || !moveKeys.includes(e.code) || e.ctrlKey || e.metaKey || e.altKey ||
+                e.target.closest("input,textarea,select,[contenteditable=true],button,[role=dialog]") ||
+                stage.querySelector(".ex-arena-shade:not([hidden]),.ex-arena-chatbox:not([hidden])"))return;
+            e.preventDefault();e.stopImmediatePropagation();this.flyKeys.add(e.code);this.invalidate();
+        },{capture:true,...opts});
+        document.addEventListener("keyup",e=>this.flyKeys.delete(e.code),opts);
+        document.addEventListener("focusin",e=>{if(e.target!==f)stopFlying();},opts);
+        window.addEventListener("blur",stopFlying,opts);
+        document.addEventListener("visibilitychange",()=>{stopFlying();if(!document.hidden)this.invalidate();},opts);
+    }
+    startFlight(){
+        this.flightHome={mode:this.mode,seat:this.seat,yaw:this.yaw,pitch:this.pitch,zoom:this.zoom,face:this.face};
+        this.flight=this.camera.position.clone();
+        const angles=new THREE.Euler().setFromQuaternion(this.camera.quaternion,"YXZ");
+        this.yaw=angles.y;this.pitch=angles.x;this.zoom=this.camera.fov;
+        this.mode="fly";this.transition=null;this.flightAnchor=null;this.flyKeys.clear();this.invalidate();
+    }
+    endFlight(){
+        const home=this.flightHome;
+        if(!home)return;
+        this.flightHome=null;this.flyKeys.clear();
+        this.view(home.mode,home.seat);
+        Object.assign(this,{yaw:home.yaw,pitch:home.pitch,zoom:home.zoom,face:home.face});
+    }
+    flyTo(place){
+        const seat=this.seat!==null?this.location(this.seat):null;
+        const target=new THREE.Vector3(0,2,0);
+        this.transition={start:performance.now(),p:this.camera.position.clone(),q:this.camera.quaternion.clone(),fov:this.camera.fov};
+        if(place==="self" && seat){
+            target.set(seat.x,seat.y+1.12,seat.z);
+            this.flight.copy(target).add(new THREE.Vector3(-2*Math.sin(seat.angle),.55,-2*Math.cos(seat.angle)));
+        }else if(place==="exterior"){this.flight.set(52,56,139);target.y=11;}
+        else if(place==="stage")this.flight.set(3.2,7.6,16);
+        else {this.flight.set(32,72,56);target.y=6;}
+        const dx=this.flight.x-target.x,dz=this.flight.z-target.z;
+        this.yaw=Math.atan2(dx,dz);this.pitch=Math.atan2(target.y-this.flight.y,Math.hypot(dx,dz));
+        this.zoom=place==="stage"?67:56;this.invalidate();
+    }
+    advanceFlight(now){
+        const k=this.flyKeys;
+        if(!k.size)return;
+        this.transition=null;
+        const speed=Math.min(.06,Math.max(0,(now-this.last)/1000))*22;
+        const forward=Number(k.has("KeyW"))-Number(k.has("KeyS")),side=Number(k.has("KeyD"))-Number(k.has("KeyA"));
+        const lift=Number(k.has("Space"))-Number(k.has("KeyC"));
+        const step=speed/Math.max(1,Math.hypot(forward,side,lift));
+        const sin=Math.sin(this.yaw),cos=Math.cos(this.yaw),level=forward*Math.cos(this.pitch);
+        this.flight.x=THREE.Math.clamp(this.flight.x+(side*cos-level*sin)*step,-140,140);
+        this.flight.z=THREE.Math.clamp(this.flight.z+(-side*sin-level*cos)*step,-140,140);
+        this.flight.y=THREE.Math.clamp(this.flight.y+(lift+forward*Math.sin(this.pitch))*step,.8,150);
+        this.dirty=true;
     }
     view(mode,seat=null) {
         if(this.mode===mode && this.seat===seat)return;
@@ -160,7 +234,7 @@ class ArenaScene {
             const distance=Math.max(1,camera.position.distanceTo(bank.bounds.center)-bank.bounds.radius);
             const detailed=this.mode!=="overview" && this.mode!=="focus" && distance<fineRange;
             bank.detail.visible=detailed;
-            bank.ribbon.visible=!detailed && .56*scale/distance<1.6;
+            bank.ribbon.visible=!detailed && .56*scale/distance<3.7;
             bank.medium.visible=!detailed && !bank.ribbon.visible;
             if (!detailed) continue;
             for (const part of bank.parts) {
@@ -180,16 +254,19 @@ class ArenaScene {
         const p=this.location(id),attr=this.attributes,tint=this.tint || (this.tint=new THREE.Color()),palette=Arena_catalog().palette;
         this.indices.set(id,i);this.ids[i]=id;
         attr.position.setXYZ(i,p.x,p.y+.88,p.z);
+        attr.figure.setXYZ(i,profile.gender===1?1:0,palette.skin[profile.skin],palette.dye[profile.dye]);
+        attr.rowPulse.setX(i,this.lightRows.get(id-p.col)??-20);
         tint.setHex(palette.scarf[profile.scarf]);attr.scarfColor.setXYZ(i,tint.r,tint.g,tint.b);
         tint.setHex(ArenaGlowColors[profile.scarf]);attr.glowColor.setXYZ(i,tint.r,tint.g,tint.b);
         tint.setHex(palette.jersey[profile.jersey]);attr.color.setXYZ(i,tint.r,tint.g,tint.b);
         const action=this.actions.get(id);
-        attr.animation.setXY(i,action?.start??-20,action?.kind==="scarf"?2:1);
+        attr.animation.setXY(i,action?.start??-20,action?.animation??0);
     }
     changed(ids){
         if(!ids || this.crowdDirty || ids.some(id=>{
             const p=this.location(id);
-            return this.near.has(id) || (this.seat!==null && Math.hypot(this.point.x-p.x,this.point.z-p.z)<7);
+            const eye=this.mode==="fly"?this.camera.position:this.seat!==null?this.point:null;
+            return this.near.has(id) || (eye && Math.hypot(eye.x-p.x,eye.z-p.z)<7);
         })){
             this.crowdDirty=true;this.invalidate();return;
         }
@@ -214,19 +291,43 @@ class ArenaScene {
         this.crowd.geometry.setDrawRange(0,this.ids.length);this.invalidate();
     }
     resetEffects(){
-        this.actions.clear();this.uniforms.wave.value=-20;
+        this.throws?.clear();
+        this.actions.clear();this.uniforms.wave.value=-20;this.uniforms.lightStart.value=-20;this.light=null;this.lightSeats.clear();this.lightRows.clear();
         this.until=0;this.crowdDirty=true;this.invalidate();
     }
     effect(id,kind,age=0,direction=1) {
+        if(["egg","house","tomato"].includes(kind)){
+            this.throws??=new ArenaThrows(this.world);
+            this.throws.launch(id,this.location(id),kind,age);
+            kind="throw";
+        }
         const start=(performance.now()-age)/1000;
+        if(kind==="lightwave"||kind==="lightjoin"){
+            const p=this.location(id);
+            if(kind==="lightwave"){
+                this.light={start,angle:p.angle};this.uniforms.lightStart.value=start;this.uniforms.lightAngle.value=p.angle;
+                this.lightSeats.clear();this.lightRows.clear();
+            }
+            if(!this.light || start<this.light.start-.02 || start>=this.light.start+6)return;
+            this.lightSeats.set(id,start);
+            const row=id-p.col;
+            this.lightRows.set(row,start);
+            for(let n=row;n<Math.min(row+p.block.columns,p.block.first+p.block.count);n++){
+                const i=this.indices.get(n);
+                if(i!==undefined){this.attributes.rowPulse.setX(i,start);this.dirtyRange("rowPulse",i);}
+            }
+            this.until=Math.max(this.until||0,(this.light.start+6.1)*1000);
+            this.invalidate();return;
+        }
         if(kind==="wave"){
             this.uniforms.wave.value=start;this.uniforms.angle.value=this.location(id).angle;
             this.uniforms.direction.value=direction===-1?-1:1;
         }else{
-            this.actions.set(id,{kind,start});
+            const animation=kind==="throw"?3:kind==="scarf"?2:1;
+            this.actions.set(id,{kind,start,animation});
             const i=this.indices.get(id);
             if(i!==undefined){
-                this.attributes.animation.setXY(i,start,kind==="scarf"?2:1);
+                this.attributes.animation.setXY(i,start,animation);
                 this.dirtyRange("animation",i);
             }
         }
@@ -239,14 +340,15 @@ class ArenaScene {
         r.offset=r.count>0?Math.min(r.offset,offset):offset;
         r.count=end-r.offset;a.needsUpdate=true;
     }
-    rebuildCrowd() {
+    rebuildCrowd(cameraOnly=false) {
         const near=new Map();
-        if(this.seat!==null && ["seat","first","preview"].includes(this.mode)){
+        if(this.mode==="fly" || (this.seat!==null && ["seat","first","preview"].includes(this.mode))){
+            const anchor=this.mode==="fly"?this.camera.position:this.point;
             const closest=[];
             for(const id of this.people.keys()){
                 if(this.mode==="first" && id===this.seat)continue;
                 const p=this.location(id);
-                const distance=(this.point.x-p.x)**2+(this.point.z-p.z)**2;
+                const distance=(anchor.x-p.x)**2+(anchor.z-p.z)**2+(this.mode==="fly"?(anchor.y-p.y-1)**2:0);
                 if(distance<49)closest.push({id,distance});
             }
             closest.sort((a,b)=>a.distance-b.distance);
@@ -256,6 +358,7 @@ class ArenaScene {
                 near.set(id,eyeLevel?1-THREE.Math.smoothstep(distance,.85**2,1.55**2):0);
             }
         }
+        if(cameraOnly && near.size===this.near.size && [...near.keys()].every(id=>this.near.has(id)))return;
         for(const [id,rig] of this.near) if(!near.has(id)||this.people.get(id)!==rig.profile) {
             Arena_disposeObject(rig.root);this.near.delete(id);
         }
@@ -293,6 +396,9 @@ class ArenaScene {
             cam.position.set(r*Math.cos(e)*Math.sin(a),7+r*Math.sin(e),r*Math.cos(e)*Math.cos(a));
             cam.lookAt(new THREE.Vector3(0,8,0));
             this.face=(Math.round(a/(Math.PI/2))%4+4)%4;
+        } else if(this.mode==="fly"){
+            cam.position.copy(this.flight);cam.rotation.set(this.pitch,this.yaw,0,"YXZ");
+            this.face=(Math.round(Math.atan2(cam.position.x,cam.position.z)/(Math.PI/2))+4)%4;
         } else if(this.mode==="focus"){
             const w=Math.min(this.width*.96,(this.height-106)*16/9);
             const d=ArenaDisplay.width*this.height/(2*Math.max(100,w)*Math.tan(cam.fov*Math.PI/360));
@@ -300,7 +406,9 @@ class ArenaScene {
             cam.lookAt(new THREE.Vector3(...Arena_facePoint(this.face,0,ArenaDisplay.y)));
         } else {
             const p=this.point, a=this.yaw, first=this.mode==="first"||this.mode==="preview";
-            const back=first?0:2.45,side=first?0:.68;
+            const suite=p.block.tier===3;
+            const back=first ? 0 : suite ? 1.24 : 2.45;
+            const side=first ? 0 : suite ? .19 : .68;
             cam.position.set(p.x+Math.sin(a)*back+Math.cos(a)*side,p.y+(first?1.35:1.64),p.z+Math.cos(a)*back-Math.sin(a)*side);
             cam.rotation.set(this.pitch,this.yaw,0,"YXZ");
             // The shoulder camera sits in the next row. Clip the intervening
@@ -314,8 +422,13 @@ class ArenaScene {
             cam.fov+=(this.transition.fov-cam.fov)*(1-mix);
             if(t===1)this.transition=null;
         }
+        if(this.mode==="fly" && (!this.flightAnchor || this.flightAnchor.distanceToSquared(cam.position)>16)){
+            const previous=this.flightAnchor;this.flightAnchor=cam.position.clone();
+            if(!previous || this.near.size || (cam.position.y<32 && Math.hypot(cam.position.x,cam.position.z)>16))this.flightDetailDirty=true;
+        }
         this.updateDetail();
         cam.updateProjectionMatrix();cam.updateMatrixWorld();cam.matrixWorldInverse.getInverse(cam.matrixWorld);
+        this.onCameraMove?.();
         this.uniforms.scale.value=this.height*this.ratio*.68/Math.tan(cam.fov*Math.PI/360);
         this.projectScreens();
     }
@@ -325,7 +438,14 @@ class ArenaScene {
     }
     projectScreens(){
         this.clip.multiplyMatrices(this.camera.projectionMatrix,this.camera.matrixWorldInverse);
-        const matrix=this.projectPlane(this.face,ArenaDisplay,1280,720);
+        const {x,z}=this.camera.position;
+        const edge=Math.max(Math.abs(x)/83,Math.hypot(x*.78,z)/77);
+        const outside=this.mode==="fly" && edge>1;
+        const daylight=this.mode==="fly"?THREE.Math.smoothstep(edge,.99,1.18):0;
+        this.hall.grounds.visible=daylight>0;
+        this.renderer.setClearColor(this.sky.copy(this.interiorSky).lerp(this.exteriorSky,daylight));
+        this.showRoof=this.mode!=="overview" && !(this.mode==="fly" && !outside && this.camera.position.y>25);
+        const matrix=!outside && this.projectPlane(this.face,ArenaDisplay,1280,720);
         this.screen.style.setProperty("--ex-arena-screen-visible",matrix?"visible":"hidden");
         if(matrix)this.screen.style.setProperty("--ex-arena-projection",matrix);
     }
@@ -374,8 +494,10 @@ class ArenaScene {
         // Resizing clears WebGL's drawing buffer. Only resize in the frame that fills it.
         this.updateRenderQuality(now);
         if(this.sizeDirty){this.renderer.setSize(this.width,this.height,false);this.sizeDirty=false;}
+        if(this.mode==="fly")this.advanceFlight(now);
         if(this.dirty||this.transition)this.cameraPosition();
-        if(this.crowdDirty)this.rebuildCrowd();
+        if(this.crowdDirty || this.flightDetailDirty)this.rebuildCrowd(!this.crowdDirty);
+        this.flightDetailDirty=false;
         const seconds=now/1000;
         this.uniforms.now.value=seconds;
         const waveAge=seconds-this.uniforms.wave.value;
@@ -383,34 +505,56 @@ class ArenaScene {
         if(this.mode!=="focus" && now >= (this.nextPlayerPose || 0)) {
             const far=this.camera.position.length()>65 || this.lowDetail;
             this.nextPlayerPose=now+(far?180:75);
-            for(const {face,hands,phase} of this.hall.players){
-                face.rotation.y=.10*Math.sin(seconds*.8+phase);
-                face.rotation.z=-.09+.045*Math.sin(seconds*1.4+phase);
-                hands[0].rotation.z=.055*Math.sin(seconds*6+phase);
-                hands[1].rotation.y=.08*Math.sin(seconds*2.3+phase);
+            let built=false;
+            for(const player of this.hall.players){
+                const near=this.camera.position.distanceToSquared(player.rig.position)<(this.lowDetail?14:21)**2;
+                if(near && !player.detail && !built){
+                    player.detail=Arena_matchPlayer(player.rig,player.profile);built=true;
+                }
+                const detailed=near&&!!player.detail;
+                player.distant.visible=!detailed;
+                if(player.detail)player.detail.model.visible=detailed;
+                if(!detailed){
+                    player.distant.rotation.x=.005*Math.sin(seconds*1.4+player.phase);
+                    continue;
+                }
+                const {face,hands}=player.detail,phase=player.phase;
+                face.rotation.y=.066*Math.sin(seconds*.8+phase);
+                face.rotation.x=-.13+.025*Math.sin(seconds*1.4+phase);
+                hands[0].rotation.x=.052*Math.sin(seconds*7.2+phase);
+                hands[1].rotation.y=.075*Math.sin(seconds*2.3+phase);
             }
         }
         for(const [id,rig] of this.near){
             const action=this.actions.get(id),age=seconds-(action?.start??-20);
             const p=this.location(id);
-            rig.pose(age<1.9?action?.kind:null,age,wave(p.angle),Math.sin(seconds*2.4+p.x*2.9+p.z*1.3),rig.closeSeat);
+            const duration=action?.kind==="throw"?.72:1.9;
+            const joinAge=seconds-(this.lightSeats.get(id)??-20);
+            rig.pose(age>=0 && age<duration?action?.kind:null,age,wave(p.angle),Math.sin(seconds*2.4+p.x*2.9+p.z*1.3),rig.closeSeat,
+                joinAge>=0 && joinAge<1.8?Math.sin(Math.PI*joinAge/1.8):0);
         }
-        if(waveAge<7||this.hasWave) {
+        const lightAge=seconds-(this.light?.start??-20);
+        if(waveAge<7||lightAge<6||this.hasWave) {
             for(const [angle,strip] of this.hall.lights){
-                strip.visible=wave(angle)>.08;
+                const delay=((angle-(this.light?.angle??0)+Math.PI*2)%(Math.PI*2))*.80;
+                const phase=lightAge-delay;
+                const bright=lightAge<6 && phase>=0 && phase<1;
+                strip.visible=bright||wave(angle)>.08;
+                if(strip.visible)strip.material.color.setHex(bright?0x91fff2:0xffb064);
             }
-            this.hasWave=waveAge<7;
+            this.hasWave=waveAge<7||lightAge<6;
         }
-        const roof=this.hall.roof, goal=this.mode==="overview"?0:1;
+        const roof=this.hall.roof, goal=this.showRoof?1:0;
         const step=Math.min(.25,Math.max(.04,(now-(this.last??now))/240));
         roof.material.opacity+=Math.sign(goal-roof.material.opacity)*Math.min(step,Math.abs(goal-roof.material.opacity));
         roof.visible=roof.material.opacity>.001;
         roof.material.transparent=roof.material.opacity<1;
         for(const panel of this.hall.feedback)panel.material.color.setHex(now<this.until?0xffbe85:0xffffff);
+        this.throws?.update(now);
         this.renderer.render(this.world,this.camera);this.dirty=false;
         if(this.onFirstFrame){const ready=this.onFirstFrame;this.onFirstFrame=null;ready();}
         this.last=now;
-        this.wasAnimating=!!(now<this.until||this.transition||roof.material.opacity!==goal);
+        this.wasAnimating=!!(this.flyKeys.size||now<this.until||this.throws?.flights.length||this.transition||roof.material.opacity!==goal);
         if(!this.frame && this.wasAnimating)this.frame=requestAnimationFrame(this.draw);
         else if(!this.frame && this.mode!=="focus"){
             // Idle crowd motion runs at a lower rate than camera moves and reactions.
@@ -421,6 +565,7 @@ class ArenaScene {
     }
     dispose() {
         this.closed=true;clearTimeout(this.glowTimer);cancelAnimationFrame(this.frame);this.events.abort();this.observe?.disconnect();
+        this.throws?.dispose();
         if(this.world)Arena_disposeObject(this.world);
         this.renderer?.dispose();this.renderer?.forceContextLoss?.();this.renderer?.domElement.remove();
     }

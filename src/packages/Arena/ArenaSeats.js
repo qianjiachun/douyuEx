@@ -1,6 +1,6 @@
 class ArenaSeatPicker {
-    constructor(panel,people,own,choose) {
-        Object.assign(this,{panel,people,own,choose,catalog:Arena_catalog()});
+    constructor(panel,people,own,choose,seatLimit) {
+        Object.assign(this,{panel,people,own,choose,seatLimit,catalog:Arena_catalog()});
         this.shapes=new Map(); this.cells=new Map();
         panel.innerHTML=`<div class="ex-arena-title"><div><h2>场馆座位图</h2><span class="ex-arena-zone-status"></span></div><button data-action="dismiss">关闭</button></div>
         <div class="ex-arena-map"><div class="ex-arena-seat-detail" hidden><button data-action="sections">‹ 全馆座位图</button><div class="ex-arena-rows"><div class="ex-arena-grid"></div></div></div></div>
@@ -61,13 +61,15 @@ class ArenaSeatPicker {
             if(d.action==="sections")this.selectBlock(null);
             if(d.action==="preview-mode"){
                 this.preview=!this.preview;target.setAttribute("aria-pressed",String(this.preview));
+                this.refresh();
             }
             if(d.action==="recommend"){
                 const block=this.catalog.blocks.find(b=>b.section===101 && b.part==="外");
                 const center=block.first+Math.floor(block.shape.rows/2)*block.columns+Math.floor(block.columns/2);
-                for(let n=0;n<this.catalog.capacity;n++){
-                    const id=(center+n)%this.catalog.capacity;
-                    if(!this.people.has(id)){this.selectBlock(this.catalog.blockAt(id));this.choose(id,false);return;}
+                const limit=this.seatLimit();
+                for(let n=0;n<limit;n++){
+                    const id=(center+n)%limit;
+                    if(!this.people.has(id)){this.choose(id,false);return;}
                 }
                 this.selection.textContent="当前没有空座";
             }
@@ -137,8 +139,9 @@ class ArenaSeatPicker {
                 const label=Arena_seatLabel(id)+" · "+(id===own?"我的位置":person?(person.name||"现场观众")+(person.simulated?" · 可让座":""):"空座");
                 if(el.title!==label){el.setAttribute("aria-label",label);el.title=label;}
                 if(el.dataset.state!==state)el.dataset.state=state;
+                el.disabled=id>=this.seatLimit()&&!this.preview;
             }
-            this.caption.textContent=Arena_blockLabel(this.block)+"　"+count+" / "+this.block.count;
+            this.caption.textContent=Arena_blockLabel(this.block)+(this.block.first>=this.seatLimit()?" · 仅可预览，离线可落座":"　"+count+" / "+this.block.count);
             return;
         }
         const counts=new Map();

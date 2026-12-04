@@ -11,6 +11,17 @@ function Arena_enter(fresh=false) {
     entryStatus.innerHTML="<span>正在进入场馆…</span>";
     const entryHost=document.fullscreenElement || document.body;
     entryHost.append(entryStatus);
+    const path=Arena_route();
+    const pendingEntry={close(){entryStatus.remove();arenaSession=null;}};
+    arenaSession=pendingEntry;
+    requestAnimationFrame(()=>setTimeout(()=>{
+        if(arenaSession!==pendingEntry)return;
+        if(!nodes.screen.isConnected||path!==Arena_route()){pendingEntry.close();return;}
+        Arena_startSession(fresh,nodes,entryStatus,entryHost);
+    },0));
+}
+
+function Arena_startSession(fresh,nodes,entryStatus,entryHost){
     let restore=()=>{}, mounted=false, arrivalAnimation;
     const events=new AbortController(),options={signal:events.signal};
     const scroll=[scrollX,scrollY],previousFocus=document.activeElement;
@@ -21,16 +32,20 @@ function Arena_enter(fresh=false) {
     ui.innerHTML=`
       <header class="ex-arena-bar"><div class="ex-arena-brand"><strong>上海东方体育中心</strong><span class="ex-arena-room">正在识别房间</span><span class="ex-arena-seat"></span><span class="ex-arena-status" role="status">准备入场</span><div class="ex-arena-mode" role="group" aria-label="观赛模式"><button data-action="online" aria-pressed="true" disabled>在线模式</button><button data-action="offline" aria-pressed="false" disabled>离线模式</button></div></div>
       <div class="ex-arena-group"><button data-action="avatar">我的形象</button><button data-action="full">全屏</button><button data-action="exit">退出现场</button></div></header>
-      <footer class="ex-arena-dock"><div class="ex-arena-group"><button data-action="chat" aria-expanded="false">弹幕</button><button data-action="overlay" disabled>大屏飘屏</button></div>
+      <footer class="ex-arena-dock"><div class="ex-arena-group"><button data-action="chat" aria-expanded="false">弹幕</button><button data-action="overlay" disabled>大屏飘屏</button><button data-action="audience-sound" aria-label="观众声音"></button></div>
       <div class="ex-arena-group ex-arena-play"><button data-action="seats" class="ex-arena-primary">选座</button><button data-action="claim" class="ex-arena-primary" hidden>确认落座</button><button data-action="back" hidden>返回选座</button>
-      <button data-action="view" hidden>第一人称</button><button data-action="focus">聚焦画面</button></div>
-      <div class="ex-arena-group" data-when="seated" hidden><button data-action="clap">鼓掌</button><button data-action="scarf">举围巾</button><button data-action="wave">发起人浪</button></div></footer>
+      <button data-action="fly" hidden>自由镜头</button><button data-action="view" hidden>第一人称</button><button data-action="focus">聚焦画面</button></div>
+      <div class="ex-arena-group ex-arena-reactions" hidden><button data-action="interact" aria-controls="ex-arena-reaction-panel" aria-expanded="false">互动</button>
+      <div id="ex-arena-reaction-panel" role="group" aria-label="看台互动" hidden><span data-when="seated" hidden><button data-action="clap">鼓掌</button><button data-action="scarf">举围巾</button><button data-action="wave">发起人浪</button>
+      <button data-action="lightwave" hidden>发起灯浪</button><button data-action="oh" title="喊一声哦（二声）">哦</button><button data-action="chorus" hidden>一起哦</button></span>
+      <div id="ex-arena-throw-panel" role="group" aria-label="投向舞台"><button data-action="throw" data-kind="egg">🥚 鸡蛋</button><button data-action="throw" data-kind="house">🏠 房子</button><button data-action="throw" data-kind="tomato">🍅 番茄</button><button data-action="group-throw" hidden>一起丢 🥚 鸡蛋</button></div></div></div></footer>
+      <div class="ex-arena-flight ex-arena-group" hidden aria-label="自由镜头"><span>拖动环顾 · WASD 移动 · 空格升 / C 降</span><button data-place="stage">舞台侧面</button><button data-place="overview">全馆俯瞰</button><button data-place="exterior">场馆外观</button><button data-place="self">看看自己</button><button data-action="fly-back" class="ex-arena-primary">回到原位</button></div>
       <section class="ex-arena-modal ex-arena-full" role="alertdialog" aria-label="本馆已满" hidden><h2>本馆已满</h2><p>当前直播间的场馆名额已用完。</p><button data-action="retry">重试入馆</button><button data-action="local">进入本地看台</button><button data-action="exit">继续观看直播</button></section><div class="ex-arena-notice" role="status"></div><div class="ex-arena-shade" hidden></div>
       <section class="ex-arena-modal ex-arena-editor" role="dialog" aria-labelledby="ex-arena-avatar-title" hidden>
-      <div class="ex-arena-title"><h2 id="ex-arena-avatar-title">我的形象</h2><button data-action="cancel-avatar">关闭</button></div>
+      <div class="ex-arena-title"><h2 id="ex-arena-avatar-title">我的形象</h2><details class="ex-arena-files"><summary>本地文件</summary><div><button data-action="portrait">下载形象图</button><button data-action="export-look">导出搭配</button><button data-action="import-look">导入搭配</button></div></details><input type="file" accept=".json,application/json" hidden><button data-action="cancel-avatar">关闭</button></div>
       <div class="ex-arena-editor-body"><div class="ex-arena-studio"><div class="ex-arena-mannequin"></div><div class="ex-arena-studio-tools"><button data-action="turn">转身</button><button data-action="cheer">预览应援</button></div></div>
-      <div class="ex-arena-wardrobe"><div class="ex-arena-options"></div><label class="ex-arena-name">衣服背名<input name="shirtname" maxlength="24" placeholder="输入背名" autocomplete="off"></label></div></div>
-      <div class="ex-arena-end"><button data-action="random">随机形象</button><button data-action="continue" class="ex-arena-primary">保存形象</button></div></section>
+      <div class="ex-arena-wardrobe"><nav class="ex-arena-tabs" aria-label="形象分类"><button data-tab="look">外观</button><button data-tab="kit">服装</button><button data-tab="gear">配饰</button></nav><div class="ex-arena-presets"><button data-preset="0">海港青</button><button data-preset="1">落日橙</button><button data-preset="2">午夜紫</button></div><div class="ex-arena-options"></div><label class="ex-arena-name">衣服背名<input name="shirtname" maxlength="24" placeholder="输入背名" autocomplete="off"></label></div></div>
+      <div class="ex-arena-end"><div><button data-action="random">随机形象</button> <button data-action="undo" disabled>撤销上一步</button></div><button data-action="continue" class="ex-arena-primary">保存形象</button></div></section>
       <section class="ex-arena-modal ex-arena-picker" role="dialog" aria-label="选择看台" hidden></section>
       <section class="ex-arena-chatbox" hidden><div class="ex-arena-title"><h3>直播间弹幕</h3><small class="ex-arena-chat-state" role="status"></small><button type="button" data-action="chat">收起</button></div><div role="log" aria-live="off"></div><form class="ex-arena-compose"><input aria-label="弹幕内容" placeholder="发一条弹幕" autocomplete="off"><button type="submit">发送</button></form><div class="ex-arena-feedback" role="status"></div></section>`;
     layer.classList.add("ex-arena-arrival");
@@ -38,13 +53,60 @@ function Arena_enter(fresh=false) {
     entryHost.append(layer);
     const field=layer.firstElementChild,find=s=>ui.querySelector(s),btn=a=>find('[data-action="'+a+'"]');
     const editor=find(".ex-arena-editor"),picker=find(".ex-arena-picker"),chatbox=find(".ex-arena-chatbox");
+    const seatStatus=entryStatus.cloneNode(true);
+    seatStatus.classList.add("ex-arena-seating");seatStatus.hidden=true;ui.append(seatStatus);
     const cat=Arena_catalog(),people=new Map(), roomPath=Arena_route();
+    const voices=new ArenaVoices(GM_getValue("ExArenaAudienceSound",true)),throwPanel=find("#ex-arena-throw-panel");
+    function showAudienceSound(){
+        const button=btn("audience-sound");
+        button.setAttribute("aria-pressed",String(voices.enabled));
+        button.textContent=voices.enabled?"观众声音：开":"观众声音：关";
+    }
+    showAudienceSound();
+    const reactions=find(".ex-arena-reactions"),reactionPanel=find("#ex-arena-reaction-panel");
     const validRoom=()=>!!room && !closed && nodes.stage.isConnected && nodes.aside.isConnected && Arena_route()===roomPath;
     const account=()=>String(typeof getUID==="function" && getUID() || "guest");
     let user=account(), room="",custom=false,profile,draft,scene,dressing,chat,map,link,local,track,trackBinding,trackSize;
     let editorParent=null;
     let seat=null,candidate=null,first=false,focus=false,pending=false;
     let noticeTimer,guard,closed=false,mapFrame=0,toolbarTimer,editingName=false,nickname="";
+    let reactionReadyAt=0,cooldownTimer,lightEnd=0,lightTimer,joinedLight=false,claimTimer;
+    let tab="look",history=[],throwKind="egg";
+    const earlyLights=new Map();
+    const groups={look:["gender","skin","hair","dye"],kit:["jersey"],gear:["hat","glasses","scarf"]};
+    const presets=[{jersey:1,scarf:13,hair:0,hat:0,glasses:1,dye:0},{jersey:7,scarf:8,hair:2,hat:0,glasses:0,dye:1},{jersey:18,scarf:5,hair:3,hat:2,glasses:2,dye:3}];
+    function startReactionCooldown(button,now){
+        reactionReadyAt=now+cat.reactionIntervalMs;
+        clearTimeout(cooldownTimer);
+        reactionPanel.querySelector("[data-cooldown]")?.removeAttribute("data-cooldown");
+        reactionPanel.setAttribute("aria-disabled","true");
+        function tick(){
+            const remaining=reactionReadyAt-performance.now();
+            if(remaining<=0){
+                button.removeAttribute("data-cooldown");
+                reactionPanel.removeAttribute("aria-disabled");
+                reactionPanel.style.removeProperty("--arena-cooldown");
+                return;
+            }
+            const tenths=Math.ceil(remaining/100);
+            button.dataset.cooldown=(tenths/10).toFixed(1)+"s";
+            reactionPanel.style.setProperty("--arena-cooldown",String(remaining/cat.reactionIntervalMs));
+            cooldownTimer=setTimeout(tick,Math.ceil(remaining-(tenths-1)*100));
+        }
+        tick();
+    }
+    function updateLight(){
+        const active=performance.now()<lightEnd,el=btn("lightwave");
+        el.hidden=!local && !(link?.ready && link.reactions?.has("lightwave"));
+        el.disabled=active&&joinedLight;el.textContent=active?(joinedLight?"正在应援":"加入应援"):"发起灯浪";
+        btn("interact").classList.toggle("ex-arena-invite",active && !joinedLight && seat!==null && !el.hidden);
+    }
+    function resetLight(){earlyLights.clear();clearTimeout(lightTimer);lightEnd=0;joinedLight=false;updateLight();}
+    function returnCamera(){scene?.endFlight();view();field.focus({preventScroll:true});}
+    function showReactions(open){
+        reactionPanel.hidden=!open;
+        btn("interact").setAttribute("aria-expanded",String(open));
+    }
     function applyProfile(){
         if(seat!==null)people.set(seat,profile);
         if(validRoom()&&link?.ready)link.send({type:"profile",profile});
@@ -59,7 +121,10 @@ function Arena_enter(fresh=false) {
         }
         const look=saved?.profile;
         const hasAppearance=Object.keys(labels).some(key=>Number.isInteger(look?.[key]));
-        profile=cat.profile(hasAppearance?look:{...randomLook(),name:look?.name});custom=!!saved?.custom;
+        const appearance=hasAppearance?look:{...randomLook(),name:look?.name};
+        profile=cat.profile({...appearance,shirtNumber:appearance.shirtNumber??Arena_randomShirtNumber()});
+        custom=!!saved?.custom;
+        if(profile.shirtNumber!==look?.shirtNumber||profile.gender!==look?.gender)GM_setValue(key,{profile,custom});
         nickname="";editingName=false;
         const observed=user;
         const setName=name=>{
@@ -67,7 +132,7 @@ function Arena_enter(fresh=false) {
             nickname=cat.profile({name}).name;
             if(custom)return;
             profile={...profile,name:nickname};applyProfile();
-            if(!editor.hidden&&!editingName){draft.name=nickname;editor.querySelector("input").value=nickname;updateDraft();}
+            if(!editor.hidden&&!editingName){draft.name=nickname;editor.querySelector("[name=shirtname]").value=nickname;updateDraft();}
         };
         if(user==="guest")return;
         const node=document.querySelector(".HeaderAvatar-name,.UserInfo-name,.uname_con,[class*=UserInfo] [class*=nickname]");
@@ -83,6 +148,7 @@ function Arena_enter(fresh=false) {
         for(const panel of [editor,picker,find(".ex-arena-full")])panel.hidden=panel!==el;
         find(".ex-arena-shade").hidden=!el;
         if(el){chat?.open(false);btn("chat").setAttribute("aria-expanded","false");}
+        if(el)showReactions(false);
     }
     function mountPlayer() {
         const restoreNative=Arena_mountNative(nodes);
@@ -122,17 +188,44 @@ function Arena_enter(fresh=false) {
         nodes.screen.style.setProperty("--ex-arena-screen-visible","visible");
     }
     function view() {
-        const preview=candidate!==null, seated=seat!==null;
+        // A reconnect can reassign the seat while its occupant is flying.
+        if(scene?.mode==="fly" && scene.flightHome.seat!==seat)scene.endFlight();
+        const preview=candidate!==null, seated=seat!==null,flying=scene?.mode==="fly";
+        btn("fly").hidden=!scene||preview||flying;
+        find(".ex-arena-flight").hidden=!flying;
+        find("[data-place=self]").disabled=!seated;
+        updateLight();
         btn("claim").hidden=btn("back").hidden=!preview;
-        btn("claim").disabled=pending; btn("claim").textContent=pending?"正在确认…":"确认落座";
-        btn("seats").hidden=preview;btn("seats").textContent=seated?"换座":"选座";
-        btn("view").hidden=!seated||preview||focus;btn("view").textContent=first?"第三人称":"第一人称";
+        const previewOnly=preview&&!local&&link?.ready&&candidate>=link.seatCapacity;
+        btn("claim").disabled=pending||previewOnly;
+        btn("claim").textContent=previewOnly?"仅可预览":pending?"正在确认…":"确认落座";
+        btn("seats").hidden=preview||flying;btn("seats").textContent=seated?"换座":"选座";
+        btn("view").hidden=!seated||preview||focus||flying;btn("view").textContent=first?"第三人称":"第一人称";
         find('[data-when="seated"]').hidden=!seated||preview;
-        btn("focus").hidden=preview;btn("focus").textContent=focus?"返回看台":"聚焦画面";
+        reactions.hidden=preview||(!seated&&!local);
+        if(reactions.hidden)showReactions(false);
+        btn("chorus").hidden=!local;
+        btn("group-throw").hidden=!local||!seated;
+        throwPanel.setAttribute("aria-label",local&&!seated?"一起投向舞台":"投向舞台");
+        for(const el of reactionPanel.querySelectorAll('[data-action="oh"],[data-kind]')){
+            el.disabled=!local && !link?.reactions?.has(el.dataset.kind??"oh");
+            el.title=el.disabled?"此互动需要新版同场服务器":el.dataset.kind?el.textContent+" · "+throwPanel.getAttribute("aria-label"):"喊一声哦（二声）";
+        }
+        btn("focus").hidden=preview||flying;btn("focus").textContent=focus?"返回看台":"聚焦画面";
         find(".ex-arena-seat").textContent=preview?Arena_seatLabel(candidate):seated?Arena_seatLabel(seat):"全馆鸟瞰";
-        nodes.stage.classList.toggle("ex-arena-focus",focus);
-        scene?.view(preview?"preview":focus?"focus":seated?(first?"first":"seat"):"overview",preview?candidate:seat);
+        const focused=focus&&!flying;
+        const focusChanged=nodes.stage.classList.contains("ex-arena-focus")!==focused;
+        nodes.stage.classList.toggle("ex-arena-focus",focused);
+        if(mounted && focusChanged)syncOverlay();
+        if(!flying)scene?.view(preview?"preview":focus?"focus":seated?(first?"first":"seat"):"overview",preview?candidate:seat);
+        syncListener();
         fallback();
+    }
+    function syncListener() {
+        if(!seatStatus.hidden && !pending && !scene?.transition)seatStatus.hidden=true;
+        const id=scene?.mode==="fly"?null:candidate??seat,camera=scene?.camera;
+        const position=id!==null?(scene?.location(id)??cat.seat(id)):camera?.position;
+        if(position)voices.listen(position,id,camera?.matrixWorld.elements);
     }
     function refresh(ids){
         scene?.changed(ids);
@@ -140,23 +233,43 @@ function Arena_enter(fresh=false) {
     }
     function seats(block=null) {
         if(pending)return;
-        map??=new ArenaSeatPicker(picker,people,()=>seat,(id,preview)=>{if(!preview)return claim(id);candidate=id;focus=false;modal(null);view();});
+        map??=new ArenaSeatPicker(picker,people,()=>seat,(id,preview)=>{if(!preview)return claim(id);candidate=id;focus=false;modal(null);view();},
+            ()=>local?cat.capacity:link?.seatCapacity??cat.legacyCapacity);
         candidate=null;focus=false;view();modal(picker);map.open(block);
         picker.querySelector("button")?.focus({preventScroll:true});
     }
     function seated(id) {
+        clearTimeout(claimTimer);
         if(seat!==null&&seat!==id)people.delete(seat);
         seat=id;candidate=null;pending=false;people.set(id,profile);first=false;focus=false;
+        seatStatus.firstElementChild.textContent="正在入座 · "+Arena_seatLabel(id);
         modal(null);view();refresh();field.focus({preventScroll:true});
     }
     function claim(id){
         if(!validRoom()||pending)return message(room?"座位正在确认":"正在识别直播间，请稍候");
-        if(local){local.yieldSeat(id);return seated(id);}
-        if(!link?.ready||!link.send({type:"claim",seat:id}))return message("正在连接看台，请稍候");
-        pending=true;btn("claim").disabled=true;
+        if(!local){
+            if(link?.ready && id>=link.seatCapacity)return message("此包厢可在离线模式落座，在线落座需要新版同场服务器");
+            if(!link?.ready||!link.send({type:"claim",seat:id}))return message("正在连接看台，请稍候");
+        }
+        pending=true;btn("claim").disabled=true;modal(null);
+        seatStatus.firstElementChild.textContent=(local?"正在入座 · ":"正在确认座位 · ")+Arena_seatLabel(id);
+        seatStatus.hidden=false;
+        if(local){
+            const crowd=local;
+            requestAnimationFrame(()=>setTimeout(()=>{
+                if(closed||!pending||local!==crowd)return;
+                crowd.yieldSeat(id);seated(id);
+            },0));
+        }else{
+            // Resume from the authoritative seat snapshot if the reply is lost.
+            claimTimer=setTimeout(()=>{if(pending)link?.socket?.close();},8000);
+        }
     }
-    function rejected(){
-        pending=false;const id=candidate;candidate=null;
+    function clearClaim(){
+        clearTimeout(claimTimer);pending=false;seatStatus.hidden=true;
+    }
+    function rejected(id){
+        clearClaim();candidate=null;
         if(picker.hidden)seats(id==null?null:cat.blockAt(id));else map.refresh();message("这个座位刚被选走了，请在图上重新选择");
     }
     function showMode(mode){
@@ -165,11 +278,23 @@ function Arena_enter(fresh=false) {
             btn(action).setAttribute("aria-pressed",String(action===mode));
         }
     }
-    const effect=(...args)=>scene?.effect(...args);
+    function effect(id,kind,age,detail){
+        if(!scene && (kind==="lightwave"||kind==="lightjoin")){
+            if(kind==="lightwave")earlyLights.clear();
+            earlyLights.set(id,{kind,at:performance.now()-age});
+        }
+        if(kind==="lightwave" && age<6000){
+            clearTimeout(lightTimer);lightEnd=performance.now()+6000-age;joinedLight=id===seat;
+            lightTimer=setTimeout(resetLight,Math.max(0,6000-age));updateLight();
+        }else if(kind==="lightjoin" && id===seat){joinedLight=true;updateLight();}
+        if(kind==="oh")voices.play(id,age,detail??cat.ohVoice(id===seat?profile:people.get(id)));
+        else scene?.effect(id,kind,age,detail);
+    }
     function enterLocal(){
         if(!validRoom())return;
-        link?.close();link=null;pending=false;
+        link?.close();link=null;clearClaim();
         if(!local){
+            voices.stop();resetLight();
             scene?.resetEffects();people.clear();
             if(seat!==null)people.set(seat,profile);
             local=new ArenaLocalCrowd(people,()=>seat,effect);
@@ -182,46 +307,65 @@ function Arena_enter(fresh=false) {
     }
     function connect() {
         if(!validRoom())return;
-        link?.close();pending=false;showMode(local?"offline":"online");
+        link?.close();clearClaim();showMode(local?"offline":"online");
         link=new ArenaConnection(ArenaDefaultEndpoint,room,{
-            valid:validRoom,profile:()=>profile,local:enterLocal,full:()=>modal(find(".ex-arena-full")),status:t=>find(".ex-arena-status").textContent=t,
+            valid:validRoom,profile:()=>profile,local:enterLocal,full:()=>{clearClaim();modal(find(".ex-arena-full"));},status:t=>find(".ex-arena-status").textContent=t,
             change:(id,p)=>{if(p)people.set(id,p);else people.delete(id);},
-            reset:()=>{local?.close();local=null;people.clear();scene?.resetEffects();showMode("online");},refresh,seated,rejected,
+            reset:()=>{voices.stop();resetLight();local?.close();local=null;people.clear();scene?.resetEffects();showMode("online");view();},refresh,seated,rejected,
             resumed:id=>{
+                clearClaim();
                 if(id!==null){pending=false;candidate=null;seat=id;people.set(id,profile);view();}
-                else if(seat!==null){const prior=seat;seat=null;candidate=prior;pending=false;claim(prior);view();}else pending=false;
+                else if(seat!==null){
+                    const prior=seat;seat=null;pending=false;
+                    if(prior<link.seatCapacity){candidate=prior;claim(prior);}
+                    else{candidate=null;message("当前同场服务器未开放此包厢，请重新选座");}
+                    view();
+                }else pending=false;
             },
-            offline:()=>{pending=false;view();},
+            offline:()=>{clearClaim();view();},
             effect
         });
         link.open();
     }
-    const labels={skin:["肤色","暖杏","浅杏","小麦","蜜棕","棕褐","深棕","瓷白","浅金","赤棕","深褐"],hair:["发型","短发","长发","发髻","卷发"],
+    const labels={gender:["性别","男","女"],skin:["肤色","暖杏","浅杏","小麦","蜜棕","棕褐","深棕","瓷白","浅金","赤棕","深褐"],hair:["发型","短碎发","长直发","高马尾","卷发"],
         dye:["发色","炭黑","栗棕","金色","银灰","灰蓝","墨黑","赤铜","亚麻","青灰","紫灰","玫瑰","雪白"],jersey:["衣服","朱红","湖蓝","金黄","靛蓝","米白","墨黑"],
-        hat:["头饰","无","棒球帽","针织帽"],scarf:["应援围巾","珊瑚","青绿","金黄","蓝色","米白"]};
+        glasses:["眼镜","无","细框眼镜","墨镜"],hat:["头饰","无","棒球帽","针织帽"],scarf:["应援围巾","珊瑚","青绿","金黄","蓝色","米白"]};
     for(const k of ["jersey","scarf"]){
         const names=["墨灰","酒红","橘红","杏黄","柠黄","橄榄","松绿","翠绿","薄荷","水蓝","海蓝","藏蓝","雾蓝","紫罗兰","丁香","玫红","樱粉","灰褐","炭黑"];
         labels[k].push(...names.slice(labels[k].length-6));
     }
     function randomLook(){
-        const look={};
+        const look={shirtNumber:Arena_randomShirtNumber()};
         for(const [key,choices] of Object.entries(labels)){
             // The first entry is the group label, followed by the selectable options.
             look[key]=Math.floor(Math.random()*(choices.length-1));
         }
         return look;
     }
+    function selectTab(next){
+        tab=next;
+        for(const b of editor.querySelectorAll("[data-tab]"))b.setAttribute("aria-pressed",b.dataset.tab===tab);
+        for(const row of editor.querySelectorAll("fieldset"))row.hidden=!groups[tab].includes(row.dataset.group);
+        find(".ex-arena-name").hidden=tab!=="kit";find(".ex-arena-presets").hidden=tab!=="look";
+        dressing?.frameLook(tab==="kit"?"jersey":tab==="gear"?"hat":"full");
+    }
+    function rememberDraft(){
+        history.push({draft:{...draft},editingName});if(history.length>30)history.shift();
+        btn("undo").disabled=false;
+    }
     function updateDraft(){
         dressing?.set(draft);
         for(const el of editor.querySelectorAll("[data-look]"))el.setAttribute("aria-pressed",Number(el.dataset.index)===draft[el.dataset.look]);
     }
     function edit(){
+        if(!editor.querySelector("fieldset"))buildWardrobe();
         if(!editor.hidden)return;
         editorParent=[picker,find(".ex-arena-full")].find(panel=>!panel.hidden)||null;
-        editingName=false;draft={...profile};modal(editor);
+        editingName=false;history=[];btn("undo").disabled=true;draft={...profile};modal(editor);
         editor.querySelector('[name=shirtname]').value=draft.name;
         try {dressing=new ArenaDressingRoom(find(".ex-arena-mannequin"));}catch(e){message("当前设备无法显示 3D 形象预览");}
-        updateDraft();btn("continue").focus({preventScroll:true});
+        find(".ex-arena-files").open=false;btn("portrait").disabled=!dressing;
+        updateDraft();selectTab("look");btn("continue").focus({preventScroll:true});
     }
     function cancelEditor(){
         modal(editorParent);btn("avatar").focus({preventScroll:true});
@@ -232,10 +376,27 @@ function Arena_enter(fresh=false) {
         profile=cat.profile(draft);GM_setValue("ExArenaProfile:"+user,{profile,custom});
         modal(editorParent);applyProfile();btn("avatar").focus({preventScroll:true});
     }
+    async function importLook(file){
+        const previous=draft;
+        try{
+            if(!file || file.size>16384)throw Error();
+            const saved=JSON.parse(await file.text());
+            if(closed||draft!==previous||editor.hidden)return;
+            if(saved.format!=="douyuex-arena-look"||saved.version!==1||!saved.profile)throw Error();
+            const look=cat.profile(saved.profile);
+            if(!Object.keys(look).every(key=>look[key]===saved.profile[key]))throw Error();
+            rememberDraft();draft=look;editingName=true;
+            if(!saved.custom)draft.name="";
+            editor.querySelector("[name=shirtname]").value=draft.name;
+            updateDraft();selectTab("look");message("已试穿导入的搭配");
+        }catch{if(!closed && !editor.hidden)message("无法读取搭配，请选择从场馆导出的 JSON 文件");}
+    }
     function close(changing=false){
         if(closed)return;closed=true;arenaSession=null;events.abort();arrivalAnimation?.cancel();
+        clearClaim();
         clearInterval(guard);clearTimeout(noticeTimer);clearTimeout(toolbarTimer);cancelAnimationFrame(mapFrame);
-        link?.close();local?.close();trackBinding?.close();chat?.close(changing);dressing?.close();scene?.dispose();
+        clearTimeout(cooldownTimer);
+        clearTimeout(lightTimer);link?.close();local?.close();voices.close();trackBinding?.close();chat?.close(changing);dressing?.close();scene?.dispose();
         if(document.fullscreenElement===nodes.stage)document.exitFullscreen().catch(()=>{});
         entryStatus.remove();layer.remove();ui.remove();nodes.stage.classList.remove("ex-arena-focus","ex-arena-tools");restore();
         if(!changing){window.scrollTo(...scroll);if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});}
@@ -248,15 +409,33 @@ function Arena_enter(fresh=false) {
         clearTimeout(toolbarTimer);
         nodes.stage.classList.remove("ex-arena-tools");
     }
+    function nativeOverlaySwitch(bar){
+        const wrap=bar?.querySelector('[class*="showdanmuWrap-"]');
+        const hide=wrap?.querySelector(":scope > i"),show=wrap?.nextElementSibling;
+        // Douyu keeps both icons mounted. The show icon is a sibling of the settings wrapper.
+        if(hide && show?.matches('i[class*="icon-"]')){
+            const on=!Array.from(wrap.classList).some(name=>name.startsWith("removed-"));
+            return {control:on?hide:show,on};
+        }
+        const control=hide??bar?.querySelector('[data-testid="danmu-switch"],[class*="showdanmu-"],[class*="showDanmu-"],[class*="hidedanmu-"],[title*="关闭弹幕"],[title*="开启弹幕"],[title*="打开弹幕"],[aria-label*="关闭弹幕"],[aria-label*="开启弹幕"],[aria-label*="打开弹幕"]');
+        const pressed=control?.getAttribute("aria-pressed");
+        const label=control?.title||control?.getAttribute("aria-label")||control?.textContent||"";
+        return {control,on:pressed!=null?pressed==="true":/关闭弹幕/.test(label)?true:/开启弹幕|打开弹幕/.test(label)?false:undefined};
+    }
     function syncOverlay(toggle=false){
         const bar=nodes.screen.querySelector("#js-player-controlbar");
-        const control=bar?.querySelector('[class^="showdanmuWrap"] > i,[data-testid="danmu-switch"],[class*="showdanmu-"],[class*="showDanmu-"],[title*="关闭弹幕"],[title*="开启弹幕"],[aria-label*="关闭弹幕"],[aria-label*="开启弹幕"]');
-        if(toggle && control)control.click();
+        let {control,on}=nativeOverlaySwitch(bar);
+        if(toggle && control){
+            control.click();
+            ({control,on}=nativeOverlaySwitch(bar));
+        }
         const layer=nodes.screen.querySelector('.danmu-fbb2a3')||nodes.screen.querySelector('[data-comment-uuid]')?.parentElement;
         const video=nodes.screen.querySelector("video");
+        voices.bindVideo(video);
         scene?.bindVideo(video);
-        if(mounted && layer!==track){
-            trackBinding?.close();track=layer;trackSize=null;
+        const projectedTrack=nodes.stage.classList.contains("ex-arena-focus")?null:layer;
+        if(mounted && projectedTrack!==track){
+            trackBinding?.close();track=projectedTrack;trackSize=null;
             trackBinding=track && Arena_bindDanmakuTrack(track);
         }
         if(track && video){
@@ -271,9 +450,7 @@ function Arena_enter(fresh=false) {
             }
             trackBinding.sync();
         }
-        const label=(control?.title||control?.getAttribute("aria-label")||control?.textContent||"").trim();
-        const pressed=control?.getAttribute("aria-pressed");
-        const on=pressed!==null && pressed!==undefined?pressed==="true":/关闭弹幕/.test(label)?true:/开启弹幕|打开弹幕/.test(label)?false:layer ? layer.getClientRects().length>0 && getComputedStyle(layer).visibility!=="hidden" : undefined;
+        if(on==null && layer)on=layer.getClientRects().length>0 && getComputedStyle(layer).visibility!=="hidden";
         const button=btn("overlay");button.disabled=!control;
         if(on!=null)button.setAttribute("aria-pressed",String(on));else button.removeAttribute("aria-pressed");
         button.title=control?"同步斗鱼弹幕开关":"跟随斗鱼原生弹幕设置";
@@ -282,23 +459,48 @@ function Arena_enter(fresh=false) {
         chat.open(chatbox.hidden);btn("chat").setAttribute("aria-expanded",!chatbox.hidden);
         if(chatbox.hidden)field.focus({preventScroll:true});
     }
-    arenaSession={close};
-    try{
-        Arena_stopRocket();fallback();
-        chat=new ArenaChat(chatbox,nodes.aside,validRoom);
+    function buildWardrobe(){
         for(const [key,[label,...values]] of Object.entries(labels)){
-            const row=document.createElement("fieldset"),legend=document.createElement("legend");legend.textContent=label;row.append(legend);
+            const row=document.createElement("fieldset"),legend=document.createElement("legend");row.dataset.group=key;legend.textContent=label;row.append(legend);
             values.forEach((name,i)=>{
                 const el=document.createElement("button");el.type="button";el.title=name;el.setAttribute("aria-label",label+" "+name);el.dataset.look=key;el.dataset.index=i;
                 if(cat.palette[key]){el.className="ex-arena-swatch";el.style.setProperty("--swatch","#"+cat.palette[key][i].toString(16).padStart(6,"0"));}
-                else el.textContent=name;
+                else {
+                    el.textContent=name;
+                    if(["hair","hat","glasses"].includes(key)){
+                        const icon=document.createElement("i"),index=({hair:0,hat:4,glasses:7})[key]+i;
+                        icon.className="ex-arena-look-icon";icon.style.backgroundPosition=(index*100/9)+"% center";el.prepend(icon);
+                    }
+                }
                 row.append(el);
             });find(".ex-arena-options").append(row);
         }
-        editor.querySelector("[name=shirtname]").addEventListener("input",e=>{editingName=true;draft.name=cat.profile({name:e.target.value}).name;dressing?.set(draft);},options);
+        editor.style.setProperty("--look-atlas","url(data:image/webp;base64,__DOUYUEX_LOOK_ATLAS__)");
+    }
+    arenaSession={close};
+    try{
+        Arena_stopRocket();fallback();voices.unlock();
+        chat=new ArenaChat(chatbox,nodes.aside,validRoom);
+        function dismissOutside(event){
+            if(!reactionPanel.hidden && !reactions.contains(event.target))showReactions(false);
+        }
+        document.addEventListener("pointerdown",dismissOutside,{capture:true,...options});
+        document.addEventListener("focusin",dismissOutside,options);
+        const lookFile=editor.querySelector('[type="file"]');
+        lookFile.addEventListener("change",()=>{const file=lookFile.files[0];lookFile.value="";if(file)importLook(file);},options);
+        editor.querySelector("[name=shirtname]").addEventListener("focus",()=>dressing?.frameLook("name"),options);
+        editor.querySelector("[name=shirtname]").addEventListener("input",e=>{rememberDraft();editingName=true;draft.name=cat.profile({name:e.target.value}).name;dressing?.set(draft);},options);
         ui.addEventListener("click",e=>{
             const target=e.target.closest("button");if(!target)return;
-            if(target.dataset.look){draft[target.dataset.look]=Number(target.dataset.index);updateDraft();return;}
+            voices.unlock();
+            if(target.dataset.tab)return selectTab(target.dataset.tab);
+            if(target.dataset.place){scene?.flyTo(target.dataset.place);field.focus();return;}
+            if(target.dataset.preset!==undefined){rememberDraft();Object.assign(draft,presets[Number(target.dataset.preset)]);updateDraft();dressing?.frameLook("full");return;}
+            if(target.dataset.look){
+                const key=target.dataset.look,index=Number(target.dataset.index);
+                if(draft[key]!==index){rememberDraft();draft[key]=index;updateDraft();}
+                dressing?.frameLook(key);return;
+            }
             switch(target.dataset.action){
                 case "exit":return close();
                 case "retry":modal(null);if(room)connect();else resolve();return;
@@ -308,13 +510,31 @@ function Arena_enter(fresh=false) {
                     if(!link?.ready)connect();
                     return;
                 case "avatar":return edit();
+                case "portrait":
+                    find(".ex-arena-files").open=false;
+                    dressing.draw();
+                    dressing.renderer.domElement.toBlob(blob=>blob?openDownloadDialog(blob,"场馆形象.png"):message("形象图片生成失败"));
+                    return;
+                case "export-look":{
+                    find(".ex-arena-files").open=false;
+                    const saved={format:"douyuex-arena-look",version:1,profile:cat.profile(draft),custom:editingName?!!draft.name:custom};
+                    return openDownloadDialog(new Blob([JSON.stringify(saved,null,2)],{type:"application/json"}),"场馆搭配.json");
+                }
+                case "import-look":find(".ex-arena-files").open=false;return lookFile.click();
                 case "turn":if(dressing){dressing.angle+=Math.PI;dressing.draw();}return;
                 case "cheer":return dressing?.cheer();
-                case "random":Object.assign(draft,randomLook());return updateDraft();
+                case "undo":{const last=history.pop();if(last){draft=last.draft;editingName=last.editingName;editor.querySelector("[name=shirtname]").value=draft.name;updateDraft();}btn("undo").disabled=!history.length;return;}
+                case "random":rememberDraft();Object.assign(draft,randomLook());return updateDraft();
                 case "continue":return accept();
                 case "full":(document.fullscreenElement===nodes.stage?document.exitFullscreen():nodes.stage.requestFullscreen()).catch(()=>message("浏览器未能切换全屏"));return;
                 case "chat":return toggleChat();
                 case "overlay":return syncOverlay(true);
+                case "audience-sound":
+                    voices.setEnabled(!voices.enabled);
+                    GM_setValue("ExArenaAudienceSound",voices.enabled);
+                    return showAudienceSound();
+                case "fly":if(scene){scene.startFlight();view();field.focus();}return;
+                case "fly-back":return returnCamera();
                 case "focus":focus=!focus;view();toolsVisible();return;
                 case "view":first=!first;return view();
                 case "seats":return seats(cat.blockAt(seat));
@@ -323,19 +543,46 @@ function Arena_enter(fresh=false) {
                     if(candidate!==null)claim(candidate);return;
                 case "cancel-avatar":return cancelEditor();
                 case "dismiss":modal(null);field.focus();return;
-                case "clap":case "scarf":case "wave":
-                    if(!validRoom()||seat===null)return;
-                    if(local){if(target.dataset.action==="wave")local.wave(seat);else effect(seat,target.dataset.action,0);}
-                    else if(!link?.ready||!link.send({type:"react",kind:target.dataset.action}))message("正在重连看台");
+                case "interact":showReactions(reactionPanel.hidden);return;
+                case "lightwave":case "clap":case "scarf":case "wave":case "oh":case "chorus":case "throw":case "group-throw":{
+                    const now=performance.now();
+                    if(now<reactionReadyAt)return;
+                    let action=target.dataset.action;
+                    if(action==="throw"){
+                        throwKind=target.dataset.kind;
+                        btn("group-throw").textContent="一起丢 "+target.textContent;
+                        if(local&&seat===null)action="group-throw";
+                    }
+                    if(!validRoom()||candidate!==null||(seat===null && !(local&&action==="group-throw")))return;
+                    let kind=action==="chorus"?"oh":action;
+                    if(action==="throw"||action==="group-throw")kind=throwKind;
+                    if(action==="lightwave"&&now<lightEnd)kind="lightjoin";
+                    if(!cat.reactions.includes(kind))return;
+                    if(!local){
+                        if(action==="chorus"||action==="group-throw")return;
+                        if(!link?.ready||!link.send({type:"react",kind}))return message("正在重连看台");
+                        startReactionCooldown(target,now);
+                        return;
+                    }
+                    startReactionCooldown(target,now);
+                    if(kind==="lightwave")return local.lightwave(seat);
+                    if(kind==="wave")return local.wave(seat);
+                    if(seat!==null)effect(seat,kind,0);
+                    if(action==="chorus")for(const voice of local.nearbyVoices(seat))voices.play(voice.id,0,cat.ohVoice(people.get(voice.id)),voice);
+                    if(action==="group-throw")local.groupThrow(kind);
+                    return;
+                }
             }
         },options);
         document.addEventListener("keydown",e=>{
             if(e.isComposing||e.keyCode===229||(!mounted && e.key!=="Escape"))return;
             if(e.key==="Escape"){
                 e.preventDefault();e.stopImmediatePropagation();
-                if(!chatbox.hidden)toggleChat();else if(!editor.hidden)cancelEditor();
+                if(!reactionPanel.hidden){showReactions(false);btn("interact").focus();}
+                else if(!chatbox.hidden)toggleChat();else if(!editor.hidden)cancelEditor();
                 else if(!picker.hidden)modal(null);
                 else if(candidate!==null)seats(cat.blockAt(candidate));
+                else if(scene?.mode==="fly")returnCamera();
                 else if(focus){focus=false;view();}else close();
             } else if(e.key==="Enter" && validRoom() && chatbox.hidden && editor.hidden && picker.hidden && !e.target.closest("input,textarea,button,[contenteditable=true]")){
                 e.preventDefault();e.stopImmediatePropagation();toggleChat();
@@ -386,6 +633,9 @@ function Arena_enter(fresh=false) {
                 if(!prepared)return;
                 if(closed){Arena_disposeObject(prepared.world);return;}
                 scene=new ArenaScene(field,nodes.screen,people,block=>seats(block),prepared);
+                scene.onCameraMove=syncListener;
+                if(lightEnd>performance.now())for(const [id,event] of earlyLights)scene.effect(id,event.kind,performance.now()-event.at);
+                earlyLights.clear();
                 scene.onFirstFrame=reveal;
             }catch(error){
                 if(closed)return;
