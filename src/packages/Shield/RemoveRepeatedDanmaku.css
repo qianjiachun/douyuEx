@@ -1,11 +1,50 @@
 .repeated-danmaku {
   opacity: 0 !important;
-  pointer-events: none !important;
   visibility: hidden !important;
 }
 
-.danmu-fbb2a3 > div {
-  transition: font-size 0.5s ease !important;
+.repeated-danmaku,
+.repeated-danmaku *,
+.repeated-danmaku::after {
+  pointer-events: none !important;
+}
+
+.repeated-danmaku * {
+  visibility: hidden !important;
+}
+
+@property --ex-repeated-danmaku-font-size {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+:is(.danmu-fbb2a3, #comment-higher-container) > [data-repeat-count] {
+  font-size: var(--ex-repeated-danmaku-font-size) !important;
+}
+
+:is(.danmu-fbb2a3, #comment-higher-container) > [data-repeat-count]::before {
+  content: "x" attr(data-repeat-count);
+  position: absolute;
+  right: -18px;
+  bottom: 0;
+  font: bold 16px "Helvetica Neue", Helvetica, "PingFang SC", "Microsoft YaHei", Arial, sans-serif;
+  color: inherit;
+}
+
+@keyframes danmaku-combo-bounce {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.5);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .danmaku-combo-animation::before {
+    animation: danmaku-combo-bounce 0.2s ease-out;
+  }
 }
 
 .comment-dzjy-container > div {

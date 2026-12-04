@@ -1,3 +1,21 @@
+:not([data-ex-arena-stage] *):has(> #js-player-controlbar[data-ex-room-idle="bottom"]:not(:hover, :active)) {
+    bottom: calc(-1 * var(--ex-room-bar-height)) !important;
+}
+:not([data-ex-arena-stage] *):has(> #js-player-controlbar[data-ex-room-idle="transform"]:not(:hover, :active)) {
+    transform: translateY(var(--ex-room-bar-height)) !important;
+}
+#js-player-controlbar:not([data-ex-arena-stage] *) {
+    transition: translate 200ms ease, opacity 200ms ease;
+}
+#js-player-controlbar[data-ex-room-idle="bar"]:not([data-ex-arena-stage] *):not(:hover, :active) {
+    translate: 0 100%;
+    opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+    :not([data-ex-arena-stage] *):has(> #js-player-controlbar),
+    #js-player-controlbar:not([data-ex-arena-stage] *) { transition-duration: 0s !important; }
+}
+
 #ex-vtoolbar-menu {
     float: left;
     width: 24px;

@@ -115,10 +115,23 @@ function VideoToolbarMenu_bindEvents() {
     const audioLineBtn = document.getElementById("vtoolbar-menu-audio-line");
     const enhancedPipBtn = document.getElementById("vtoolbar-menu-enhanced-pip");
     const expanelBtn = document.getElementById("vtoolbar-menu-expanel");
+    Arena_addMenuItem(root);
 
     VideoToolbarMenu_bindHoverTarget(trigger, true);
     VideoToolbarMenu_bindHoverTarget(dropdown, false);
     VideoToolbarMenu_bindHoverTarget(filterHost, false);
+    // Let focused menu buttons activate before the player's page-wide shortcuts.
+    for (const type of ["keydown", "keyup"]) {
+        root.addEventListener(type, event => {
+            if ((event.key === "Enter" || event.key === " ") && event.target.closest("button")) {
+                event.stopPropagation();
+            }
+        });
+    }
+    trigger.addEventListener("click", () => {
+        VideoToolbarMenu_open();
+        dropdown.querySelector('[role="menuitem"]')?.focus({preventScroll:true});
+    });
 
     filterBtn.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -159,6 +172,10 @@ function VideoToolbarMenu_bindEvents() {
 
 function VideoToolbarMenu_onKeydown(e) {
     if (e.key === "Escape") {
+        const root = VideoToolbarMenu_getRoot();
+        if (VideoToolbarMenu_isOpen && root?.contains(document.activeElement)) {
+            root.querySelector(".vtoolbar-menu__trigger")?.focus({preventScroll:true});
+        }
         VideoToolbarMenu_close();
         VideoToolbarMenu_hideFilterPanel();
     }

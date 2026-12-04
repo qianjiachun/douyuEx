@@ -1,0 +1,209 @@
+import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import { monitorEventLoopDelay } from "node:perf_hooks";
+import { Sender, WebSocketServer, WebSocket } from "ws";
+
+import createVenue from "./venue.cjs";
+const venue = createVenue();
+const capacity = venue.capacity;
+const clientsPerArena = Number(process.env.ARENA_CAPACITY || 10000);
+if (!Number.isInteger(clientsPerArena) || clientsPerArena < 1 || clientsPerArena > 10000) {
+    throw new Error("ARENA_CAPACITY must be between 1 and 10000");
+}
+const rooms = new Map();
+let slowConnections=0;
+if(process.send){
+    const lag=monitorEventLoopDelay({resolution:10});lag.enable();
+    let cpu=process.cpuUsage(),last=performance.now();
+    process.on("message",msg=>{
+        if(msg!=="metrics")return;
+        const now=performance.now(),used=process.cpuUsage(cpu);
+        process.send({rss:process.memoryUsage().rss,cpu:(used.system+used.user)/(10*(now-last)),lag:lag.percentile(95)/1e6,slowConnections});
+        lag.reset();cpu=process.cpuUsage();last=now;
+    });
+}
+const resumes = new Map();
+const validSeat = id => Number.isInteger(id) && id >= 0 && id < capacity;
+const actions = new Set(["clap", "scarf", "wave"]);
+const localOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+
+function createHall(room) {
+    const hall = { room, people: new Map(), members: new Set(), sockets: new Set(), dirty: new Map(), events: [], membershipChanged: false, lastWave: 0 };
+    hall.seq = 0;
+    rooms.set(room, hall);
+    return hall;
+}
+
+function release(person) {
+    clearTimeout(person.expiry);
+    const hall = person.hall;
+    if (person.seat !== null) {
+        hall.people.delete(person.seat);
+        hall.dirty.set(person.seat, null);
+        hall.snapshot = null;
+    }
+    hall.members.delete(person);
+    resumes.delete(person.token);
+    if (!hall.members.size) {
+        rooms.delete(hall.room);
+    }
+}
+
+function snapshot(socket, person) {
+    const hall = person.hall;
+    if (!hall.snapshot) {
+        hall.snapshot = JSON.stringify(Array.from(hall.people, ([seat,p]) => [seat,p.profile]));
+    }
+    const header = JSON.stringify({type:"snapshot",version:3,room:hall.room,seq:hall.seq,
+        seat:person.seat,token:person.token,count:hall.sockets.size,now:Date.now(),
+        events:hall.wave && Date.now()-hall.wave[2]<7200 ? [hall.wave] : []});
+    const packet=header.slice(0,-1)+',"seats":'+hall.snapshot+'}';
+    if(socket.bufferedAmount+Buffer.byteLength(packet)>2*1024*1024){
+        slowConnections++;socket.terminate();return;
+    }
+    socket.send(packet);
+}
+function join(socket, data) {
+    if (data.version !== 3) return socket.close(1002, "arena v3 required");
+    const room = socket.data.room;
+    let person = resumes.get(data.resume);
+    if (person && (person.hall.room !== room || person.socket)) person = null;
+    if (!person) {
+        const hall = rooms.get(room) || createHall(room);
+        if (hall.members.size >= clientsPerArena) return socket.close(4001, "room full");
+        person = { hall, seat: null, profile: venue.profile(data.profile), token: randomUUID(), lastAction: 0 };
+        hall.members.add(person);
+        resumes.set(person.token, person);
+    }
+    clearTimeout(socket.data.handshake);
+    clearTimeout(person.expiry);
+    person.socket = socket;
+    socket.data.person = person;
+    const hall = person.hall;
+    hall.sockets.add(socket);
+    hall.membershipChanged = true;
+    snapshot(socket, person);
+}
+
+const server = createServer((req, res) => {
+    const healthy = req.url === "/arena/health";
+    res.writeHead(healthy ? 200 : 404, { "Content-Type": "text/plain" });
+    res.end(healthy ? "ok" : "Not found");
+});
+const sockets = new WebSocketServer({ noServer: true, maxPayload: 1024, perMessageDeflate: false });
+server.on("upgrade", (req, stream, head) => {
+    let url;
+    try { url = new URL(req.url, "http://localhost"); } catch { return stream.destroy(); }
+    const room = url.searchParams.get("room");
+    const origin = req.headers.origin;
+    if (url.pathname !== "/arena/ws" || !/^\d{1,14}$/.test(room || "") ||
+        (origin && origin !== "https://www.douyu.com" && !localOrigin.test(origin))) {
+        return stream.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+    }
+    sockets.handleUpgrade(req, stream, head, socket => {
+        socket.data = { room: String(Number(room)), stream, person: null, window: 0, requests: 0, alive: true };
+        socket.data.handshake = setTimeout(() => socket.close(1008, "join timeout"), 6000);
+        socket.on("error", () => socket.terminate());
+        socket.on("pong", () => { socket.data.alive = true; });
+        socket.on("message", raw => handleMessage(socket, raw));
+        socket.on("close", () => handleClose(socket));
+    });
+});
+function handleMessage(socket, raw) {
+    const now = Date.now();
+    const state = socket.data;
+    if (now - state.window > 1000) { state.window = now; state.requests = 0; }
+    if (++state.requests > 16) return socket.close(1008, "rate");
+    let data;
+    try { data = JSON.parse(raw); } catch { return socket.close(1003, "json"); }
+    if (!data || typeof data !== "object") return socket.close(1003, "message");
+    const person = state.person;
+    if (!person) {
+        if (data.type === "join") join(socket, data);
+        else socket.close(1008, "join first");
+        return;
+    }
+    const hall = person.hall;
+    if(data.type === "sync") {
+        if(now-(state.lastSync || 0)>2000){state.lastSync=now;snapshot(socket,person);}
+        else if(!state.syncTimer)state.syncTimer=setTimeout(()=>{
+            state.syncTimer=null;
+            if(socket.readyState===WebSocket.OPEN)snapshot(socket,person);
+        },2000);
+        return;
+    }
+    if (data.type === "ping" && Number.isFinite(data.at)){
+        socket.send(JSON.stringify({type:"pong",at:data.at,now}));return;
+    }
+    if (data.type === "leave") { state.left = true; handleClose(socket); return socket.close(1000); }
+    if (data.type === "profile") {
+        person.profile = venue.profile(data.profile);
+        if (person.seat !== null) hall.dirty.set(person.seat, person.profile);
+        if (person.seat !== null) hall.snapshot = null;
+        return;
+    }
+    if (data.type === "claim" && validSeat(data.seat)) {
+        if (data.seat !== person.seat && hall.people.has(data.seat)) {
+            return socket.send(JSON.stringify({type:"occupied",seat:data.seat,profile:hall.people.get(data.seat).profile}));
+        }
+        if (person.seat !== null) {
+            hall.people.delete(person.seat);
+            hall.dirty.set(person.seat, null);
+        }
+        person.seat = data.seat;
+        hall.people.set(person.seat, person);
+        hall.dirty.set(person.seat, person.profile);
+        hall.snapshot = null;
+        socket.send(JSON.stringify({ type: "seat", seat: person.seat }));
+    } else if (data.type === "react" && person.seat !== null && actions.has(data.kind) && now - person.lastAction >= 750) {
+        person.lastAction = now;
+        if (data.kind === "wave") {
+            if (now - hall.lastWave < 7200) return;
+            hall.lastWave = now;
+        }
+        const event=[person.seat,data.kind,now];
+        if(data.kind==="wave"){event.push(hall.direction===1?-1:1);hall.direction=event[3];hall.wave=event;}
+        hall.events.push(event);
+    }
+}
+function handleClose(socket) {
+    clearTimeout(socket.data.handshake);clearTimeout(socket.data.syncTimer);
+    const person = socket.data.person;
+    if (!person) return;
+    socket.data.person = null;
+    person.socket = null;
+    person.hall.sockets.delete(socket);
+    person.hall.membershipChanged = true;
+    if (socket.data.left) release(person);
+    else person.expiry = setTimeout(() => release(person), 60000);
+}
+setInterval(() => {
+    for (const socket of sockets.clients) {
+        if (!socket.data.alive) { socket.terminate(); continue; }
+        socket.data.alive = false;
+        socket.ping();
+    }
+}, 30000).unref();
+
+setInterval(() => {
+    for (const hall of rooms.values()) {
+        if (!hall.dirty.size && !hall.events.length && !hall.membershipChanged) continue;
+        const seq=++hall.seq, count=hall.sockets.size, now=Date.now();
+        const binary=hall.events.length>0 && !hall.dirty.size;
+        const msg=binary ? Buffer.from(venue.encodeReactions(seq,count,hall.events,now)) :
+            Buffer.from(JSON.stringify({type:"patch",seq,count,now,seats:[...hall.dirty],events:hall.events}));
+        const frame=Buffer.concat(Sender.frame(msg,{fin:true,opcode:binary?2:1,mask:false}));
+        for (const socket of hall.sockets) {
+            if (socket.readyState !== WebSocket.OPEN) continue;
+            if (socket.bufferedAmount + frame.length > 2 * 1024 * 1024) { slowConnections++; socket.terminate(); }
+            else socket.data.stream.write(frame);
+        }
+        hall.dirty.clear();
+        hall.events.length = 0;
+        hall.membershipChanged = false;
+    }
+}, 100);
+const host = process.env.ARENA_HOST || "127.0.0.1";
+const port = Number(process.env.PORT || 8787);
+server.listen(port, host, () => console.log("DouyuEx Arena listening at http://" + host + ":" + server.address().port));
+

@@ -3,11 +3,12 @@
     By: 小淳
 */
 class Ex_WebSocket_UnLogin {
-    constructor(rid, msgHandler) {
+    constructor(rid, msgHandler, onState) {
         if ("WebSocket" in window) {
             this.timer = 0;
             this.rid = rid;
             this.msgHandler = msgHandler;
+            this.onState = onState;
             this.reconnectCount = 0;
             this.maxReconnect = 10;
             this.closed = false;
@@ -16,9 +17,12 @@ class Ex_WebSocket_UnLogin {
     }
 
     connect() {
+        this.onState?.("connecting");
         this.ws = new WebSocket("wss://danmuproxy.douyu.com:850" + String(getRandom(2, 5)));
+        this.ws.binaryType = "arraybuffer";
         this.ws.onopen = () => {
             this.reconnectCount = 0;
+            this.onState?.("open");
             this.ws.send(WebSocket_Packet("type@=loginreq/roomid@=" + this.rid));
             this.ws.send(WebSocket_Packet("type@=joingroup/rid@=" + this.rid + "/gid@=-9999/"));
             // this.ws.send(WebSocket_Packet("type@=sub/mt@=asr_caption/"));
@@ -40,21 +44,14 @@ class Ex_WebSocket_UnLogin {
             if (this.closed) {
                 return;
             }
-            let reader = new FileReader();
-            reader.onload = () => {
-                if (this.closed) {
-                    return;
-                }
-                let arr = String(reader.result).split("\0"); // 分包
-                reader = null;
-                for (let i = 0; i < arr.length; i++) {
-                    if (arr[i].length > 12) {
-                        // 过滤第一条和心跳包
-                        this.msgHandler(arr[i]);
-                    }
-                }
-            };
-            reader.readAsText(e.data);
+            const view = new DataView(e.data);
+            const decoder = new TextDecoder();
+            for (let pos = 0; pos + 12 <= view.byteLength;) {
+                const end = pos + 4 + view.getUint32(pos, true);
+                if (end <= pos + 12 || end > view.byteLength) break;
+                this.msgHandler(decoder.decode(new Uint8Array(e.data, pos + 12, end - pos - 13)));
+                pos = end;
+            }
         };
 
         this.ws.onclose = () => {
@@ -69,11 +66,13 @@ class Ex_WebSocket_UnLogin {
 
     reconnect() {
         if (this.closed || this.reconnectCount >= this.maxReconnect) {
+            this.onState?.("closed");
             return;
         }
         this.reconnectCount++;
+        this.onState?.("reconnecting");
         const delay = Math.min(3000 * Math.pow(1.5, this.reconnectCount - 1), 60000);
-        setTimeout(() => {
+        this.retryTimer = setTimeout(() => {
             if (!this.closed) {
                 this.connect();
             }
@@ -85,6 +84,7 @@ class Ex_WebSocket_UnLogin {
             return;
         }
         this.closed = true;
+        clearTimeout(this.retryTimer);
         clearInterval(this.timer);
         this.timer = 0;
         if (!this.ws) {
@@ -92,6 +92,7 @@ class Ex_WebSocket_UnLogin {
         }
         const socket = this.ws;
         this.ws = null;
+        socket.onopen = null;
         socket.onclose = null;
         socket.onerror = null;
         socket.onmessage = null;

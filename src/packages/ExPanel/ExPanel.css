@@ -6,8 +6,22 @@
 	border: 2px rgb(234,173,26) solid;
 	z-index: 1428;
 	user-select: none;
-	display: none;
+	visibility: hidden;
+	opacity: 0;
+	transform: translateY(8px);
+	pointer-events: none;
+	transition: transform 200ms ease, opacity 200ms ease, visibility 0s 200ms;
 	overflow: visible;
+}
+.ex-panel.ex-panel--open {
+	visibility: visible;
+	opacity: 1;
+	transform: none;
+	pointer-events: auto;
+	transition-delay: 0s;
+}
+@media (prefers-reduced-motion: reduce) {
+	.ex-panel { transition: none; }
 }
 
 .ex-panel__close {
@@ -65,6 +79,14 @@
 .ex-panel__icon:hover {
 	transform: scale(1.15);
 }
+.ex-panel__arena {
+    border: 0;
+    border-radius: 6px;
+    cursor: pointer;
+    background: transparent;
+}
+.ex-panel__arena img { display: block; }
+.ex-panel__arena:focus-visible { outline: 2px solid #b45008; outline-offset: 2px; }
 .ex-panel__tip {
 	display:none;
 	background:#f00;

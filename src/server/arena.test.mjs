@@ -1,0 +1,121 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {spawn} from "node:child_process";
+import {once} from "node:events";
+import {fileURLToPath} from "node:url";
+import {WebSocket} from "ws";
+import createVenue from "./venue.cjs";
+
+const wire=createVenue();
+function decode(raw,binary){
+    return binary ? wire.decodeReactions(new DataView(raw.buffer,raw.byteOffset,raw.byteLength)) : JSON.parse(raw);
+}
+test("seat catalog matches the tier plan",()=>{
+    const v=createVenue(), ids=new Set();
+    for (const [tier,start,end] of [[0,101,120],[1,201,238],[2,301,324]]) {
+        const blocks=v.blocks.filter(b=>b.tier===tier);
+        assert.deepEqual([...new Set(blocks.map(b=>b.section))].sort((a,b)=>a-b),Array.from({length:end-start+1},(_,i)=>start+i));
+    }
+    for(const b of v.blocks)for(let i=b.first;i<b.first+b.count;i++){
+        assert.equal(v.blockAt(i),b);const p=v.seat(i);
+        assert(Number.isFinite(p.x+p.y+p.z));ids.add(i);
+    }
+    const boxes=v.blocks.filter(b=>b.tier===3);
+    assert.equal(boxes.length,12);assert.equal(boxes[0].first,11274);
+    for(const b of boxes){assert.equal(b.count,12);assert.equal(b.shape.rows,2);}
+    assert.deepEqual(Object.values(v.palette).map(colors=>colors.length),[10,12,24,24]);
+    assert.equal(ids.size,v.capacity);assert.equal(v.blockAt(v.capacity),null);
+});
+test("spectating, contention, profile, switch, resume, release and fan-out",{timeout:110000},async t=>{
+    const proc=spawn(process.execPath,[fileURLToPath(new URL("server.mjs",import.meta.url))],{env:{...process.env,PORT:"0"},stdio:["ignore","pipe","inherit"]});
+    const clients=[];t.after(()=>{for(const c of clients)c.ws.terminate();proc.kill();});
+    const [line]=await once(proc.stdout,"data"), port=String(line).trim().split(":").at(-1);
+    assert.equal(await (await fetch("http://127.0.0.1:"+port+"/arena/health")).text(),"ok");
+    async function open(room,resume) {
+        const ws=new WebSocket("ws://127.0.0.1:"+port+"/arena/ws?room="+room);
+        const c={ws,messages:[],send:m=>ws.send(JSON.stringify(m))};
+        clients.push(c);
+        c.wait=async filter=>{
+            const stop=Date.now()+6000;
+            while(Date.now()<stop){
+                const i=c.messages.findIndex(filter);if(i>=0)return c.messages.splice(i,1)[0];
+                await new Promise(r=>setTimeout(r,12));
+            }
+            throw Error("message timeout");
+        };
+        ws.on("message",(s,binary)=>c.messages.push(decode(s,binary)));
+        await once(ws,"open");c.send({type:"join",version:3,profile:{name:"申城",jersey:4},resume});
+        c.snapshot=await c.wait(m=>m.type==="snapshot");return c;
+    }
+    const a=await open(6657),b=await open(6657),other=await open(6658);
+    assert.equal(a.snapshot.seat,null);assert.deepEqual(b.snapshot.seats,[]);
+    a.send({type:"claim",seat:125});await a.wait(m=>m.type==="seat");
+    b.send({type:"claim",seat:125});await b.wait(m=>m.type==="occupied");
+    const patch=await b.wait(m=>m.seats?.some(([id,p])=>id===125&&p?.name==="申城"));
+    assert.equal(patch.seats[0][1].jersey,4);
+    b.send({type:"claim",seat:126});await b.wait(m=>m.type==="seat");
+    b.send({type:"claim",seat:125});await b.wait(m=>m.type==="occupied");
+    a.send({type:"profile",profile:{name:"主场",hat:1}});await b.wait(m=>m.seats?.some(([id,p])=>id===125&&p?.hat===1));
+    a.send({type:"react",kind:"wave"});await b.wait(m=>m.events?.some(([id,k])=>id===125&&k==="wave"));
+    assert(!other.messages.some(m=>m.seats?.length||m.events?.length));
+    other.send({type:"claim",seat:125});
+    await other.wait(m=>m.type==="seat" && m.seat===125);
+    b.send({type:"sync"});
+    const sync=await b.wait(m=>m.type==="snapshot");
+    assert.equal(sync.room,"6657");assert(sync.seq>0);
+    assert(sync.seats.some(([id,p])=>id===125&&p.name==="主场"));
+    const gone=once(a.ws,"close");a.ws.terminate();await gone;
+    const wrongRoom=await open(6658,a.snapshot.token);
+    assert.equal(wrongRoom.snapshot.seat,null);assert.notEqual(wrongRoom.snapshot.token,a.snapshot.token);
+    const resumed=await open(6657,a.snapshot.token);assert.equal(resumed.snapshot.seat,125);
+    resumed.send({type:"claim",seat:127});await resumed.wait(m=>m.type==="seat");
+    await b.wait(m=>m.seats?.some(([id,p])=>id===125&&p===null)&&m.seats.some(([id,p])=>id===127&&p));
+    resumed.send({type:"leave"});await b.wait(m=>m.seats?.some(([id,p])=>id===127&&p===null));
+    const load=Number(process.env.ARENA_TEST_CLIENTS||0);
+    if(load){
+        const crowd=[];
+        while(crowd.length<load){
+            const start=crowd.length;
+            const group=await Promise.all(Array.from({length:Math.min(32,load-start)},()=>open(9000)));
+            await Promise.all(group.map(async(c,i)=>{c.send({type:"claim",seat:start+i});await c.wait(m=>m.type==="seat");}));
+            crowd.push(...group);
+        }
+        const start=Date.now();crowd[0].send({type:"react",kind:"clap"});
+        await Promise.all(crowd.map(c=>c.wait(m=>m.events?.some(([id,k])=>id===0&&k==="clap"))));
+        console.log(load+" seated clients received clap in "+(Date.now()-start)+" ms");
+    }
+});
+
+
+test("reserved capacity for spectators and seats expires after sixty seconds",{timeout:85000},async t=>{
+    const proc=spawn(process.execPath,[fileURLToPath(new URL("server.mjs",import.meta.url))],
+        {env:{...process.env,PORT:"0",ARENA_CAPACITY:"2"},stdio:["ignore","pipe","inherit"]});
+    const sockets=[];
+    t.after(()=>{for(const ws of sockets)ws.terminate();proc.kill();});
+    const [line]=await once(proc.stdout,"data"),port=String(line).trim().split(":").at(-1);
+    async function dial(resume){
+        const ws=new WebSocket("ws://127.0.0.1:"+port+"/arena/ws?room=6657");sockets.push(ws);
+        await once(ws,"open");
+        const result=new Promise(resolve=>{
+            ws.once("message",raw=>resolve(JSON.parse(raw)));
+            ws.once("close",code=>resolve({code}));
+        });
+        ws.send(JSON.stringify({type:"join",version:3,resume}));
+        return {ws,...await result};
+    }
+    const seated=await dial(),spectator=await dial();
+    const confirmed=once(seated.ws,"message");
+    seated.ws.send(JSON.stringify({type:"claim",seat:7}));
+    await confirmed;
+    const closed=Promise.all([seated,spectator].map(c=>once(c.ws,"close")));
+    seated.ws.terminate();spectator.ws.terminate();await closed;
+    assert.equal((await dial()).code,4001);
+    const back=await dial(spectator.token);
+    assert.equal(back.token,spectator.token);
+    const left=once(back.ws,"close");back.ws.send('{"type":"leave"}');await left;
+    const replacement=await dial();assert.equal(replacement.type,"snapshot");
+    assert(replacement.seats.some(([id])=>id===7));
+    await new Promise(resolve=>setTimeout(resolve,60500));
+    const after=await dial(seated.token);assert.notEqual(after.token,seated.token);
+    assert.equal(after.seat,null);assert.equal(after.seats.length,0);
+});

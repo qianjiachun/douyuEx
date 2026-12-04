@@ -8,9 +8,9 @@ function initPkg_ExPanel() {
     exPanelDOM.addEventListener(`mouseenter`, () => {
         clearTimeout(exPanelTimer);
     });
-    exPanelDOM.addEventListener(`mouseleave`, () => {
-        clearTimeout(exPanelTimer);
-        exPanelTimer = setTimeout(autoCloseExPanelHandle, 800);
+    exPanelDOM.addEventListener("mouseleave", () => ExPanel_scheduleClose(800));
+    exPanelDOM.addEventListener("focusout", event => {
+        if (!exPanelDOM.contains(event.relatedTarget)) ExPanel_scheduleClose(800);
     });
     const closeBtn = exPanelDOM.querySelector(".ex-panel__close");
     if (closeBtn) {
@@ -116,7 +116,7 @@ function ExPanel_syncHost() {
 
 function ExPanel_onGiftBarHide() {
     const panel = document.querySelector(".ex-panel");
-    if (panel && panel.style.display === "block") {
+    if (panel?.classList.contains("ex-panel--open")) {
         ExPanel_attachToFloatingHost();
         ExPanel_updateFloatingPosition();
     }
@@ -157,11 +157,15 @@ function hideExPanel() {
     }
     clearTimeout(exPanelTimer);
     exPanelTimer = null;
-    exPanelDOM.style.display = "none";
+    exPanelDOM.classList.remove("ex-panel--open");
 }
 
-function autoCloseExPanelHandle() {
-    hideExPanel();
+function ExPanel_scheduleClose(delay) {
+    clearTimeout(exPanelTimer);
+    exPanelTimer = setTimeout(() => {
+        const panel = document.querySelector(".ex-panel");
+        if (!panel?.matches(":hover, :has(:focus-visible)")) hideExPanel();
+    }, delay);
 }
 
 function showExPanel() {
@@ -170,14 +174,13 @@ function showExPanel() {
         return;
     }
     ExPanel_syncHost();
-	if (a.style.display !== 'block') {
-        a.style.display = 'block';
-        clearTimeout(exPanelTimer);
+    if (!a.classList.contains("ex-panel--open")) {
+        a.classList.add("ex-panel--open");
+        ExPanel_scheduleClose(2000);
         if (a.classList.contains("ex-panel--floating")) {
             ExPanel_updateFloatingPosition();
         }
     } else {
-        a.style.display = 'none';
-        clearTimeout(exPanelTimer);
+        hideExPanel();
     }
 }

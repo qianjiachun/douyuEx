@@ -9,13 +9,13 @@ function handleFolder(folderPath, excludingFileName) {
   // 读取文件夹中的所有文件和子文件夹
   fs.readdirSync(folderPath).forEach((item) => {
     const itemPath = path.join(folderPath, item);
+    if (path.resolve(itemPath) === path.join(__dirname, "src", "server")) return;
     if (fs.statSync(itemPath).isDirectory()) {
       handleFolder(itemPath, excludingFileName);
     } else {
       if (item !== excludingFileName) {
-        const fileContent = fs.readFileSync(itemPath, "utf8");
-        if (item.includes(".css")) css += fileContent + "\r\n";
-        if (item.includes(".js")) js += fileContent + "\r\n";
+      if (item.endsWith(".css")) css += fs.readFileSync(itemPath, "utf8") + "\r\n";
+      if (item.endsWith(".js")) js += fs.readFileSync(itemPath, "utf8") + "\r\n";
       }
     }
   });
@@ -102,9 +102,18 @@ function extractHeader(code) {
 function build() {
   generateVersion();
   handleFolder("./src", "main.js");
+  for (const [token, file] of Object.entries({
+    __DOUYUEX_SUPER_ROCKET_WEBP__: "super-rocket.webp",
+    __DOUYUEX_GUIDE_OVERVIEW_WEBP__: "guide-overview.webp",
+    __DOUYUEX_GUIDE_STANDS_WEBP__: "guide-stands.webp",
+  })) {
+    const asset = fs.readFileSync(path.join(__dirname, "src/packages/Arena/assets", file));
+    js = js.replace(token, asset.toString("base64"));
+  }
+  js = js.replace("__DOUYUEX_VENUE_FACTORY__", () => require("./src/server/venue.cjs").toString());
   css = css.replace(/\r\n/g, "");
   let template = fs.readFileSync("./src/main.js", "utf8");
-  template = template.replace("/*编译器标记 勿删*/", css).replace("// 编译器标记 勿删", js);
+  template = template.replace("/*编译器标记 勿删*/", () => css).replace("// 编译器标记 勿删", () => js);
 
   if (!fs.existsSync("./dist")) fs.mkdirSync("./dist");
 

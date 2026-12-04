@@ -1,5 +1,4 @@
 let user_name;
-let animationNum = 0;
 
 let goldBarrageHook;
 let goldBarrageListHook;
@@ -263,29 +262,7 @@ function fansToSuperRocket(m) {
             dom_gift.getElementsByClassName("Banner4gift-objectName")[0].innerText = "超级火箭";
             dom_gift.getElementsByClassName("Banner4gift-headerImg")[0].src = "https://gfs-op.douyucdn.cn/dygift/2018/11/27/3adbb0c17d9886c1440d55c9711f4c79.gif"; // 修改gif
 
-            if (document.getElementsByClassName("ex_giftAnimation_exist").length > 0) {
-                return;
-            }
-            animationNum++;
-
-            let a = document.createElement("div");
-            let idName = "ex_giftAnimation_" + String(animationNum);
-            a.id = idName;
-            a.className = "ex_giftAnimation_exist";
-            let b = document.getElementsByClassName("ex_giftAnimation")[0];
-            b.appendChild(a);
-
-            let player = new SVGA.Player("#" + idName);
-            let parser = new SVGA.Parser("#" + idName);
-            parser.load('https://gfs-op.douyucdn.cn/dygift/2018/11/27/6c6349672e662750ad5c019b240d57f2.svga', (videoItem) => {
-                player.setVideoItem(videoItem);
-                player.startAnimation();
-                setTimeout(() => {
-                    player = null;
-                    parser = null;
-                    document.getElementById(idName).remove();
-                }, 4000);
-            });
+            Arena_playRocket();
             
         }
     }

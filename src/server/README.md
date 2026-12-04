@@ -1,0 +1,50 @@
+# 斗鱼观赛场馆同步服务
+
+## 1. 安装并启动 Node 项目
+
+解压发布包，把整个 `server/` 目录上传到宝塔，例如 `/www/wwwroot/douyuex-arena/server`，包括隐藏文件 `.npmrc`。在宝塔的软件商店安装 Node.js 版本管理器，选择 Node.js 22 LTS。在服务器终端执行
+
+```sh
+cd /www/wwwroot/douyuex-arena/server
+npm i
+```
+
+在宝塔「网站 → Node 项目 → 添加 Node 项目」中选择上面的目录和同一 Node 版本，启动选项选 `start`（终端等效命令为 `npm run start`），端口填 `8787`，使用一个进程。启动后执行 `curl -fsS http://127.0.0.1:8787/arena/health`，应返回 `ok`。8787 供本机 Nginx 使用。
+
+## 2. 配置域名和 WebSocket 反向代理
+
+将 `ws.douyuex.com` 的 DNS 指向这台服务器，在宝塔中绑定该子域名，配置覆盖 `ws.douyuex.com` 的 HTTPS 证书并放行公网 443。打开该站点「设置 → 配置文件」，在提供 HTTPS 的 `server { ... }` 块内添加以下两个 location，然后保存、检查配置并重载 Nginx。
+
+```nginx
+location = /arena/ws {
+    proxy_pass http://127.0.0.1:8787;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_read_timeout 90s;
+    proxy_send_timeout 90s;
+}
+
+location = /arena/health {
+    proxy_pass http://127.0.0.1:8787;
+}
+```
+
+## 3. 确认公网连接
+
+执行 `curl -fsS https://ws.douyuex.com/arena/health`，应返回 `ok`。再安装配套的 `douyuex.user.js`，打开斗鱼播放器的精灵球菜单，选择第一项「场馆模式」。左上角应显示「在线模式」及「同场 … 人」。浏览器开发者工具的 Network → WS 可看到 `/arena/ws?room=…` 返回 HTTP 101，首个服务端数据帧为 `snapshot`。用两个窗口进同一直播间，即可验证同一座位的占用状态。
+
+如果本机返回 `ok` 而公网返回 404，检查这两段 location 所在的 HTTPS 站点以及 Nginx 是否已重载。502 时检查 Node 项目的日志、监听端口和运行状态。如果域名前有 CDN，需对 `/arena/ws` 开启 WebSocket 转发。
+
+每次进场都先尝试 `wss://ws.douyuex.com/arena/ws`。首次连接失败或 3 秒内未收到有效快照时进入离线模式。观众可在本次入场期间手动切换模式。已建立过的连接意外断开时会尝试重连，持续 60 秒仍未恢复则切到离线。
+
+## 容量与重启
+
+每个数字直播间只有一个场馆。默认上限为 10,000 人，浏览地图和意外断线后的 60 秒均占用名额。已满时返回 WebSocket 关闭码 4001，新观众可重试、进入本地看台或返回直播。主动退出立即释放名额和座位。每间房独立维护座位、增量序号和重连凭证。界面在线数只计当前在线连接。
+
+服务默认绑定本机，支持通过 `PORT`、`ARENA_HOST` 配置监听地址。`ARENA_CAPACITY` 可将单房上限调低到 1 至 10,000 之间。当前使用一个 Node 进程保存状态。重启后客户端会重新加入并尝试原座。
+
+前端脚本和本目录须配套发布，协议版本为 v3。座位目录在构建时嵌入前端。保留原有普通席编号，末尾追加模拟包厢 S01 至 S12，每间两排六座。加入时取得完整快照，占座变更按序发送，纯动作批次使用二进制帧。直播和弹幕由斗鱼直达浏览器。
+
+运行 `npm test` 验证目录、抢座、换座、重连与房间隔离。运行 `npm run benchmark` 在回环地址启动独立服务，依次建立 1,000、5,000 和 10,000 个真实 WebSocket 连接，默认运行 30 分钟。输出的带宽是应用层有效载荷，CPU 百分比按单核计。生产机器的出口还需要容纳 TCP、WebSocket 和 TLS 开销。
