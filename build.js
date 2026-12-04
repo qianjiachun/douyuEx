@@ -104,8 +104,12 @@ function build() {
   handleFolder("./src", "main.js");
   for (const [token, file] of Object.entries({
     __DOUYUEX_SUPER_ROCKET_WEBP__: "super-rocket.webp",
+    __DOUYUEX_LOOK_ATLAS__: "look-atlas.webp",
+    __DOUYUEX_GUIDE_DRESS__: "guide-dressing.webp",
     __DOUYUEX_GUIDE_OVERVIEW_WEBP__: "guide-overview.webp",
     __DOUYUEX_GUIDE_STANDS_WEBP__: "guide-stands.webp",
+    __DOUYUEX_OH_LOW__: "oh-low.wav",
+    __DOUYUEX_OH_HIGH__: "oh-high.wav",
   })) {
     const asset = fs.readFileSync(path.join(__dirname, "src/packages/Arena/assets", file));
     js = js.replace(token, asset.toString("base64"));
@@ -119,11 +123,15 @@ function build() {
 
   const { header, body } = extractHeader(template);
   const shakenBody = treeShake(body);
+  const audioNotices = ["ArenaVoices-NOTICE.txt", "AISHELL-3-LICENSE.txt"].map(file =>
+    fs.readFileSync(path.join(__dirname, "src/packages/Arena/assets", file), "utf8").trim()
+  ).join("\n\n");
+  const scriptHeader = header + "\n/*\n" + audioNotices + "\n*/\n";
 
-  fs.writeFileSync("./dist/douyuex.js", header + shakenBody);
+  fs.writeFileSync("./dist/douyuex.js", scriptHeader + shakenBody);
 
   const result = uglifyjs.minify(shakenBody, { toplevel: true });
-  fs.writeFileSync("./dist/douyuex.user.js", header + result.code);
+  fs.writeFileSync("./dist/douyuex.user.js", scriptHeader + result.code);
 }
 
 build();
