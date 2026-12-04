@@ -108,7 +108,7 @@ module.exports = function Arena_createVenue() {
     }
     // Reaction-only packets share the same sequence stream as JSON seat patches.
     // Header: sequence, online count, server time. Each action uses five bytes.
-    const kinds=["clap","scarf","wave","wave","oh","egg","house","tomato","lightwave","lightjoin"];
+    const kinds=["clap","scarf","wave","wave","oh","egg","house","tomato","lightwave","lightjoin","rose","poop","trophy"];
     function ohVoice(look) {
         return look?.gender===1 ? 1+(look.shirtNumber%2) : 0;
     }
