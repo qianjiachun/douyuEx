@@ -296,7 +296,7 @@ class ArenaScene {
         this.until=0;this.crowdDirty=true;this.invalidate();
     }
     effect(id,kind,age=0,direction=1) {
-        if(["egg","house","tomato"].includes(kind)){
+        if(["egg","house","tomato","rose","poop","trophy"].includes(kind)){
             this.throws??=new ArenaThrows(this.world);
             this.throws.launch(id,this.location(id),kind,age);
             kind="throw";
@@ -489,8 +489,11 @@ class ArenaScene {
     draw(now) {
         clearTimeout(this.glowTimer);
         this.frame=0;if(this.closed||document.hidden)return;
-        // Leave GPU time for the native video decoder on high refresh displays.
-        if(this.last && now-this.last<15.6){this.frame=requestAnimationFrame(this.draw);return;}
+        // Keep a 60 Hz timeline across refresh rates. Carry fractional frames
+        // forward so a 75/144 Hz display doesn't skip an extra refresh each time.
+        const period=1000/60,deadline=this.nextFrameTime??now;
+        if(now+.5<deadline){this.frame=requestAnimationFrame(this.draw);return;}
+        this.nextFrameTime=deadline+(Math.floor((now+.5-deadline)/period)+1)*period;
         // Resizing clears WebGL's drawing buffer. Only resize in the frame that fills it.
         this.updateRenderQuality(now);
         if(this.sizeDirty){this.renderer.setSize(this.width,this.height,false);this.sizeDirty=false;}
@@ -554,10 +557,11 @@ class ArenaScene {
         this.renderer.render(this.world,this.camera);this.dirty=false;
         if(this.onFirstFrame){const ready=this.onFirstFrame;this.onFirstFrame=null;ready();}
         this.last=now;
-        this.wasAnimating=!!(this.flyKeys.size||now<this.until||this.throws?.flights.length||this.transition||roof.material.opacity!==goal);
+        const movingCrowd=this.mode!=="focus" && !this.hall.grounds.visible && (this.ids.length>0 || this.near.size>0);
+        this.wasAnimating=!!(movingCrowd||this.flyKeys.size||now<this.until||this.throws?.flights.length||this.transition||roof.material.opacity!==goal);
         if(!this.frame && this.wasAnimating)this.frame=requestAnimationFrame(this.draw);
         else if(!this.frame && this.mode!=="focus"){
-            // Idle crowd motion runs at a lower rate than camera moves and reactions.
+            // Empty stands and exterior views only need occasional stage updates.
             this.glowTimer=setTimeout(()=>{
                 if(!this.closed&&!document.hidden&&!this.frame)this.frame=requestAnimationFrame(this.draw);
             },this.lowDetail || !this.people.size?185:105);

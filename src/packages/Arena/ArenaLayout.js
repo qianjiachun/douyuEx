@@ -60,14 +60,27 @@ function Arena_mountNative(nodes) {
     return () => {
         nodes.screen.style.removeProperty("--ex-arena-projection");
         nodes.screen.style.removeProperty("--ex-arena-screen-visible");
+        for(const key of ["player-width","player-height","plane-scale"])nodes.screen.style.removeProperty("--arena-"+key);
         for(const key of ["x","y","width","height"])nodes.screen.style.removeProperty("--arena-track-"+key);
         for (const [node, name] of marks) node.removeAttribute("data-" + name);
     };
 }
 
+// The native scheduler observes this element but reads its *projected* bounding
+// rectangle. Resize its own lanes using the same logical pixels as the comments.
+function Arena_commentEngine(track) {
+    const pageTrack=track.wrappedJSObject || (typeof unsafeWindow!=="undefined"
+        && unsafeWindow.document.querySelector("[data-ex-arena-track]")) || track;
+    const key=Object.keys(pageTrack).find(k=>k.startsWith("__reactFiber$") || k.startsWith("__reactInternalInstance$"));
+    for(let fiber=pageTrack[key];fiber;fiber=fiber.return){
+        const owner=fiber.stateNode;
+        if(owner?.cmdiv===pageTrack && typeof owner.cm?.resize==="function")return owner.cm;
+    }
+}
+
 // Douyu measures the projected rectangle when it creates a scrolling animation.
-// Keep its clock and styles, but travel across the video's local coordinate space.
-function Arena_bindDanmakuTrack(track) {
+// Map that movement onto the arena screen while preserving a room-width crossing.
+function Arena_bindDanmakuTrack(track,nativeWidth) {
     const originals=new WeakMap(),routes=new WeakMap();
     const screen=track.closest("[data-ex-arena-screen]");
     const higher=screen?.querySelector("#comment-higher-container");
@@ -128,11 +141,17 @@ function Arena_bindDanmakuTrack(track) {
         // Map that native position to the same fraction of the local track.
         const remaining=Math.max(0,Math.min(1,(x-route.exit)/(route.entry-route.exit)));
         const localStart=`calc(var(--arena-track-width, ${route.entry}px) * ${remaining} - ${route.width*(1-remaining)}px)`;
-        originals.set(effect,frames);
+        const rate=animation.playbackRate;
+        originals.set(effect,{frames,rate});
         effect.setKeyframes([
             {...frames[0],transform:`translateX(${localStart})`},
             {...frames[1],transform:`translateX(-${route.width}px)`}
         ]);
+        // A resumed animation covers only the remaining part of the same route.
+        // Its distance scales by the same ratio as a full crossing.
+        if(nativeWidth>0 && route.entry!==nativeWidth){
+            animation.updatePlaybackRate(rate*(route.entry-route.exit)/(nativeWidth-route.exit));
+        }
     }
     function sync() {
         for (const animation of track.getAnimations({subtree:true})) align(animation);
@@ -148,12 +167,25 @@ function Arena_bindDanmakuTrack(track) {
         if(menus?.childElementCount)placeMenu();
     });
     track.setAttribute("data-ex-arena-track","");
+    const engine=Arena_commentEngine(track);
+    function sizeLanes(){
+        const width=track.clientWidth,height=track.clientHeight;
+        if(width && height)engine?.resize(width,height);
+    }
+    // Douyu writes the renderer's inline size on each native resize, including
+    // its debounced measurement after entering the arena or leaving focus.
+    const sizeObserver=new MutationObserver(sizeLanes);
+    sizeObserver.observe(track,{attributes:true,attributeFilter:["style"]});
+    const layoutObserver=new ResizeObserver(sizeLanes);
+    layoutObserver.observe(track);
     observer.observe(track,{childList:true});
     if(higher)observer.observe(higher,{childList:true});
     if(menus)observer.observe(menus,{childList:true});
     track.addEventListener("mouseover",point,true);
     higher?.addEventListener("mouseover",point,true);
     return {sync,close() {
+        sizeObserver.disconnect();
+        layoutObserver.disconnect();
         observer.disconnect();
         track.removeEventListener("mouseover",point,true);
         higher?.removeEventListener("mouseover",point,true);
@@ -163,8 +195,11 @@ function Arena_bindDanmakuTrack(track) {
         }
         track.removeAttribute("data-ex-arena-track");
         for (const animation of [...track.getAnimations({subtree:true}),...(higher?.getAnimations({subtree:true})??[])]) {
-            const frames=originals.get(animation.effect);
-            if(frames)animation.effect.setKeyframes(frames);
+            const saved=originals.get(animation.effect);
+            if(saved){
+                animation.effect.setKeyframes(saved.frames);
+                animation.updatePlaybackRate(saved.rate);
+            }
         }
     }};
 }

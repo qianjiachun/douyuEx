@@ -5,7 +5,7 @@ html[data-ex-arena-ancestor],body[data-ex-arena-ancestor]{overflow:hidden!import
 [data-ex-arena-branch]{display:contents!important}
 /* Flattening the room layout keeps its generated top and bottom strips alive. */
 [data-ex-arena-branch]::before,[data-ex-arena-branch]::after{content:none!important}
-[data-ex-arena-screen]{display:block!important;position:absolute!important;left:0!important;top:0!important;width:1280px!important;height:720px!important;margin:0!important;padding:0!important;z-index:2!important;transform-origin:0 0!important;will-change:transform;backface-visibility:hidden;transform:var(--ex-arena-projection)!important;visibility:var(--ex-arena-screen-visible,hidden)!important;background:#10151d;pointer-events:auto!important}
+[data-ex-arena-screen]{display:block!important;position:absolute!important;left:0!important;top:0!important;width:var(--arena-player-width,1280px)!important;height:var(--arena-player-height,720px)!important;margin:0!important;padding:0!important;z-index:2!important;transform-origin:0 0!important;will-change:transform;backface-visibility:hidden;transform:var(--ex-arena-projection) var(--arena-plane-scale,scale(1))!important;visibility:var(--ex-arena-screen-visible,hidden)!important;background:#10151d;pointer-events:auto!important}
 [data-ex-arena-stage]:not(.ex-arena-focus) [data-ex-arena-screen]{touch-action:none}
 /* Let the native comment scheduler measure the focused video in actual CSS pixels. */
 .ex-arena-focus[data-ex-arena-stage] [data-ex-arena-screen]{width:min(96vw,max(100px,calc((100dvh - 106px) * 16 / 9)))!important;height:auto!important;aspect-ratio:16/9;left:50%!important;top:50%!important;transform:translate(-50%,-50%)!important;visibility:visible!important}

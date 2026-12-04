@@ -38,7 +38,10 @@ function Arena_startSession(fresh,nodes,entryStatus,entryHost){
       <div class="ex-arena-group ex-arena-reactions" hidden><button data-action="interact" aria-controls="ex-arena-reaction-panel" aria-expanded="false">互动</button>
       <div id="ex-arena-reaction-panel" role="group" aria-label="看台互动" hidden><span data-when="seated" hidden><button data-action="clap">鼓掌</button><button data-action="scarf">举围巾</button><button data-action="wave">发起人浪</button>
       <button data-action="lightwave" hidden>发起灯浪</button><button data-action="oh" title="喊一声哦（二声）">哦</button><button data-action="chorus" hidden>一起哦</button></span>
-      <div id="ex-arena-throw-panel" role="group" aria-label="投向舞台"><button data-action="throw" data-kind="egg">🥚 鸡蛋</button><button data-action="throw" data-kind="house">🏠 房子</button><button data-action="throw" data-kind="tomato">🍅 番茄</button><button data-action="group-throw" hidden>一起丢 🥚 鸡蛋</button></div></div></div></footer>
+      <div id="ex-arena-throw-panel" role="group" aria-label="投向舞台">
+      <button data-action="throw" data-kind="egg">🥚 鸡蛋</button><button data-action="throw" data-kind="house">🏠 房子</button><button data-action="throw" data-kind="tomato">🍅 番茄</button>
+      <button data-action="throw" data-kind="rose">🌹 鲜花</button><button data-action="throw" data-kind="poop">💩 狗屎</button><button data-action="throw" data-kind="trophy">🏆 奖杯</button>
+      <button data-action="group-throw" hidden>一起丢 🥚 鸡蛋</button></div></div></div></footer>
       <div class="ex-arena-flight ex-arena-group" hidden aria-label="自由镜头"><span>拖动环顾 · WASD 移动 · 空格升 / C 降</span><button data-place="stage">舞台侧面</button><button data-place="overview">全馆俯瞰</button><button data-place="exterior">场馆外观</button><button data-place="self">看看自己</button><button data-action="fly-back" class="ex-arena-primary">回到原位</button></div>
       <section class="ex-arena-modal ex-arena-full" role="alertdialog" aria-label="本馆已满" hidden><h2>本馆已满</h2><p>当前直播间的场馆名额已用完。</p><button data-action="retry">重试入馆</button><button data-action="local">进入本地看台</button><button data-action="exit">继续观看直播</button></section><div class="ex-arena-notice" role="status"></div><div class="ex-arena-shade" hidden></div>
       <section class="ex-arena-modal ex-arena-editor" role="dialog" aria-labelledby="ex-arena-avatar-title" hidden>
@@ -67,7 +70,7 @@ function Arena_startSession(fresh,nodes,entryStatus,entryHost){
     const validRoom=()=>!!room && !closed && nodes.stage.isConnected && nodes.aside.isConnected && Arena_route()===roomPath;
     const account=()=>String(typeof getUID==="function" && getUID() || "guest");
     let user=account(), room="",custom=false,profile,draft,scene,dressing,chat,map,link,local,track,trackBinding,trackSize;
-    let editorParent=null;
+    let editorParent=null,nativeTrackWidth;
     let seat=null,candidate=null,first=false,focus=false,pending=false;
     let noticeTimer,guard,closed=false,mapFrame=0,toolbarTimer,editingName=false,nickname="";
     let reactionReadyAt=0,cooldownTimer,lightEnd=0,lightTimer,joinedLight=false,claimTimer;
@@ -151,6 +154,14 @@ function Arena_startSession(fresh,nodes,entryStatus,entryHost){
         if(el)showReactions(false);
     }
     function mountPlayer() {
+        const nativeTrack=nodes.screen.querySelector(".danmu-fbb2a3");
+        const video=nodes.screen.querySelector("video");
+        nativeTrackWidth=nativeTrack?.clientWidth || video?.clientWidth || nodes.screen.clientWidth || 1280;
+        const nativeHeight=nativeTrack?.clientHeight || video?.clientHeight || nodes.screen.clientHeight || 720;
+        // Lay out comments at room size, then project the whole player onto the 1280×720 plane.
+        nodes.screen.style.setProperty("--arena-player-width",nativeTrackWidth+"px");
+        nodes.screen.style.setProperty("--arena-player-height",nativeHeight+"px");
+        nodes.screen.style.setProperty("--arena-plane-scale",`scale(${1280/nativeTrackWidth},${720/nativeHeight})`);
         const restoreNative=Arena_mountNative(nodes);
         const activity=new AbortController();
         const opts={signal:activity.signal,passive:true,capture:true};
@@ -436,7 +447,7 @@ function Arena_startSession(fresh,nodes,entryStatus,entryHost){
         const projectedTrack=nodes.stage.classList.contains("ex-arena-focus")?null:layer;
         if(mounted && projectedTrack!==track){
             trackBinding?.close();track=projectedTrack;trackSize=null;
-            trackBinding=track && Arena_bindDanmakuTrack(track);
+            trackBinding=track && Arena_bindDanmakuTrack(track,nativeTrackWidth);
         }
         if(track && video){
             const vw=video.clientWidth||1280,vh=video.clientHeight||720;
