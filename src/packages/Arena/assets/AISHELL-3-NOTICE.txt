@@ -1,0 +1,11 @@
+Arena audience recordings
+
+Source: AISHELL-3, Beijing Shell Shell Technology Co., Ltd.
+https://huggingface.co/datasets/AISHELL/AISHELL-3
+License: Apache License, Version 2.0 (see AISHELL-3-LICENSE.txt).
+
+DouyuEx excerpted the spoken interjection, adjusted its level, and faded
+the cut boundaries. The recording retains its original pitch, speed and
+44.1 kHz sample rate.
+
+oh-low.wav   SSB06030120   1.272–1.772 seconds
