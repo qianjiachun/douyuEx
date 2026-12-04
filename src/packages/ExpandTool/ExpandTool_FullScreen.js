@@ -117,18 +117,43 @@ function initHighestVideoQuality() {
 }
 
 function highestVideoQuality() {
-    let count = 0;
-    let intID1 = setInterval(() => {
-        count++;
-        if (count > 100) clearInterval(intID1);
-        const qualityContainer = document.querySelector('[class^="tipItem-"]:has([value^="画质"])') || document.querySelector('[class^="tip-"]:has([value^="画质"])');
-        if (qualityContainer) {
-            clearInterval(intID1);
-            const highestQualityOption = qualityContainer.querySelector('ul > li:first-child');
-            if (highestQualityOption) {
-                const isAlreadySelected = highestQualityOption.matches('[class^="selected-"]');
-                if (!isAlreadySelected) highestQualityOption.click(); 
-            }
+    let attempts = 0;
+    let openedMenu;
+    const timer = setInterval(() => {
+        if (++attempts <= 100) {
+            selectHighestQuality();
+            return;
+        }
+        clearInterval(timer);
+        if (openedMenu?.panel.isConnected && openedMenu.panel.style.display !== "none") {
+            openedMenu.button.click();
         }
     }, 1000);
+
+    function selectHighestQuality() {
+        const qualityContainer = document.querySelector('[class^="tipItem-"]:has([value^="画质"])')
+            || document.querySelector('[class^="tip-"]:has([value^="画质"])');
+        if (!qualityContainer) return;
+
+        const panel = qualityContainer.closest('[class^="tip-"]');
+        const highestOption = qualityContainer.querySelector('ul > li');
+        if (highestOption) {
+            clearInterval(timer);
+            if (!highestOption.matches('[class^="selected-"], [class*=" selected-"]')) {
+                highestOption.click();
+            } else if (openedMenu?.panel === panel) {
+                openedMenu.button.click();
+            }
+            return;
+        }
+
+        // 新版播放器只在画质菜单展开后渲染档位。
+        if (panel?.style.display !== "none" || openedMenu?.panel === panel) return;
+        const button = panel.parentElement.querySelector(':scope > [class^="text-"]');
+        if (!button) return;
+
+        openedMenu = { panel, button };
+        button.click();
+        queueMicrotask(selectHighestQuality);
+    }
 }
