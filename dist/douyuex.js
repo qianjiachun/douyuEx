@@ -3,7 +3,7 @@
 // @name         DouyuEx-斗鱼直播间增强插件
 // @namespace    https://github.com/qianjiachun
 // @icon         data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB3aWR0aD0iMTA4cHgiIGhlaWdodD0iMTA4cHgiIHZpZXdCb3g9IjAgMCAxMDggMTA4IiB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiPgogICAgPHRpdGxlPueyvueBteeQgzwvdGl0bGU+CiAgICA8ZyBpZD0i6aG16Z2iLTEiIHN0cm9rZT0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIxIiBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPgogICAgICAgIDxnIGlkPSLnsr7ngbXnkIMiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDAuODMwNzY5LCAwLjgzMDc2OSkiIGZpbGwtcnVsZT0ibm9uemVybyI+CiAgICAgICAgICAgIDxwYXRoIGQ9Ik01My4xNjkyMzA3LDEwNi4zMzg0NjEgQzIzLjgyNzY5MjIsMTA2LjMzODQ2MSAwLDgyLjUxMDc2OTIgMCw1My4xNjkyMzA3IEMwLDUxLjAwMzA3NjkgMS43NzIzMDc3NSw0OS4yMzA3NjkyIDMuOTM4NDYxNSw0OS4yMzA3NjkyIEwzMy40NzY5MjMsNDkuMjMwNzY5MiBDMzUuNjQzMDc2OSw0OS4yMzA3NjkyIDM3LjQxNTM4NDUsNTEuMDAzMDc3IDM3LjQxNTM4NDYsNTMuMTY5MjMwNyBDMzcuNDE1Mzg0Niw2MS44MzM4NDYxIDQ0LjUwNDYxNTQsNjguOTIzMDc2OSA1My4xNjkyMzA3LDY4LjkyMzA3NjkgQzYxLjgzMzg0NjEsNjguOTIzMDc2OSA2OC45MjMwNzY5LDYxLjgzMzg0NjEgNjguOTIzMDc2OSw1My4xNjkyMzA3IEM2OC45MjMwNzY5LDUxLjAwMzA3NjkgNzAuNjk1Mzg0Niw0OS4yMzA3NjkyIDcyLjg2MTUzODUsNDkuMjMwNzY5MiBMMTAyLjQsNDkuMjMwNzY5MiBDMTA0LjU2NjE1NCw0OS4yMzA3NjkyIDEwNi4zMzg0NjEsNTEuMDAzMDc3IDEwNi4zMzg0NjEsNTMuMTY5MjMwNyBDMTA2LjMzODQ2MSw4Mi41MTA3NjkyIDgyLjUxMDc2OTIsMTA2LjMzODQ2MSA1My4xNjkyMzA3LDEwNi4zMzg0NjEgWiIgaWQ9Iui3r+W+hCIgZmlsbD0iIzMzMzYzQSI+PC9wYXRoPgogICAgICAgICAgICA8cGF0aCBkPSJNOC4wNzM4NDYxMiw1Ny4xMDc2OTIyIEMxMC4wNDMwNzY5LDgwLjI0NjE1MzcgMjkuNTM4NDYxNSw5OC40NjE1Mzg1IDUzLjE2OTIzMDcsOTguNDYxNTM4NSBDNzYuOCw5OC40NjE1Mzg1IDk2LjI5NTM4NDYsODAuMjQ2MTUzOSA5OC4yNjQ2MTU0LDU3LjEwNzY5MjIgTDc2LjUwNDYxNTQsNTcuMTA3NjkyMiBDNzQuNjMzODQ2MSw2OC4yMzM4NDYxIDY0Ljg4NjE1MzksNzYuOCA1My4xNjkyMzA3LDc2LjggQzQxLjQ1MjMwNzYsNzYuOCAzMS43MDQ2MTU0LDY4LjIzMzg0NjEgMjkuODMzODQ2MSw1Ny4xMDc2OTIyIEw4LjA3Mzg0NjEyLDU3LjEwNzY5MjIgWiIgaWQ9Iui3r+W+hCIgZmlsbD0iI0ZGRkZGRiI+PC9wYXRoPgogICAgICAgICAgICA8cGF0aCBkPSJNNTMuMTY5MjMwOCwzLjkzODQ2MTUgQzI1Ljk5Mzg0NjEsMy45Mzg0NjE1IDMuOTM4NDYxNSwyNS45OTM4NDYxIDMuOTM4NDYxNSw1My4xNjkyMzA3IEwzMy40NzY5MjMsNTMuMTY5MjMwNyBDMzMuNDc2OTIzLDQyLjMzODQ2MTUgNDIuMzM4NDYxNSwzMy40NzY5MjMgNTMuMTY5MjMwOCwzMy40NzY5MjMgQzY0LDMzLjQ3NjkyMyA3Mi44NjE1Mzg1LDQyLjMzODQ2MTUgNzIuODYxNTM4NSw1My4xNjkyMzA3IEwxMDIuNCw1My4xNjkyMzA3IEMxMDIuNCwyNS45OTM4NDYxIDgwLjM0NDYxNTQsMy45Mzg0NjE1IDUzLjE2OTIzMDgsMy45Mzg0NjE1IFoiIGlkPSLot6/lvoQiIGZpbGw9IiNENjA5MDkiPjwvcGF0aD4KICAgICAgICAgICAgPHBhdGggZD0iTTEwMi40LDU3LjEwNzY5MjIgTDcyLjg2MTUzODUsNTcuMTA3NjkyMiBDNzAuNjk1Mzg0Niw1Ny4xMDc2OTIyIDY4LjkyMzA3Nyw1NS4zMzUzODQ1IDY4LjkyMzA3NjksNTMuMTY5MjMwNyBDNjguOTIzMDc2OSw0NC41MDQ2MTU0IDYxLjgzMzg0NjEsMzcuNDE1Mzg0NiA1My4xNjkyMzA3LDM3LjQxNTM4NDYgQzQ0LjUwNDYxNTQsMzcuNDE1Mzg0NiAzNy40MTUzODQ2LDQ0LjUwNDYxNTQgMzcuNDE1Mzg0Niw1My4xNjkyMzA3IEMzNy40MTUzODQ2LDU1LjMzNTM4NDYgMzUuNjQzMDc2OSw1Ny4xMDc2OTIyIDMzLjQ3NjkyMyw1Ny4xMDc2OTIyIEwzLjkzODQ2MTUsNTcuMTA3NjkyMiBDMS43NzIzMDc2Miw1Ny4xMDc2OTIyIDAsNTUuMzM1Mzg0NSAwLDUzLjE2OTIzMDcgQzAsMjMuODI3NjkyMiAyMy44Mjc2OTIzLDAgNTMuMTY5MjMwNywwIEM4Mi41MTA3NjkyLDAgMTA2LjMzODQ2MSwyMy44Mjc2OTIyIDEwNi4zMzg0NjEsNTMuMTY5MjMwNyBDMTA2LjMzODQ2MSw1NS4zMzUzODQ2IDEwNC41NjYxNTQsNTcuMTA3NjkyMiAxMDIuNCw1Ny4xMDc2OTIyIFoiIGlkPSLot6/lvoQiIGZpbGw9IiMzMzM2M0EiPjwvcGF0aD4KICAgICAgICAgICAgPHBhdGggZD0iTTc2LjUwNDYxNTQsNDkuMjMwNzY5MyBMOTguMzYzMDc2OSw0OS4yMzA3NjkzIEM5Ni4yOTUzODQ2LDI2LjA5MjMwNzYgNzYuOCw3Ljg3NjkyMyA1My4xNjkyMzA3LDcuODc2OTIzIEMyOS41Mzg0NjE1LDcuODc2OTIzIDEwLjA0MzA3NjksMjYuMDkyMzA3NiA4LjA3Mzg0NjEyLDQ5LjIzMDc2OTMgTDI5LjkzMjMwNzYsNDkuMjMwNzY5MyBDMzEuNzA0NjE1NCwzOC4xMDQ2MTU0IDQxLjQ1MjMwNzYsMjkuNTM4NDYxNSA1My4xNjkyMzA3LDI5LjUzODQ2MTUgQzY0Ljg4NjE1MzksMjkuNTM4NDYxNSA3NC42MzM4NDYxLDM4LjEwNDYxNTQgNzYuNTA0NjE1NCw0OS4yMzA3NjkzIEw3Ni41MDQ2MTU0LDQ5LjIzMDc2OTMgWiIgaWQ9Iui3r+W+hCIgZmlsbD0iI0Q2MDkwOSI+PC9wYXRoPgogICAgICAgICAgICA8cGF0aCBkPSJNNTMuMTY5MjMwNyw3Ni44IEM0MC4xNzIzMDc2LDc2LjggMjkuNTM4NDYxNSw2Ni4xNjYxNTM5IDI5LjUzODQ2MTUsNTMuMTY5MjMwNyBDMjkuNTM4NDYxNSw0MC4xNzIzMDc2IDQwLjE3MjMwNzYsMjkuNTM4NDYxNSA1My4xNjkyMzA3LDI5LjUzODQ2MTUgQzY2LjE2NjE1MzksMjkuNTM4NDYxNSA3Ni44LDQwLjE3MjMwNzYgNzYuOCw1My4xNjkyMzA3IEM3Ni44LDY2LjE2NjE1MzkgNjYuMTY2MTUzOSw3Ni44IDUzLjE2OTIzMDcsNzYuOCBaIiBpZD0i6Lev5b6EIiBmaWxsPSIjMzMzNjNBIj48L3BhdGg+CiAgICAgICAgICAgIDxwYXRoIGQ9Ik01My4xNjkyMzA3LDM3LjQxNTM4NDYgQzQ0LjUwNDYxNTQsMzcuNDE1Mzg0NiAzNy40MTUzODQ2LDQ0LjUwNDYxNTQgMzcuNDE1Mzg0Niw1My4xNjkyMzA3IEMzNy40MTUzODQ2LDYxLjgzMzg0NjEgNDQuNTA0NjE1NCw2OC45MjMwNzY5IDUzLjE2OTIzMDcsNjguOTIzMDc2OSBDNjEuODMzODQ2MSw2OC45MjMwNzY5IDY4LjkyMzA3NjksNjEuODMzODQ2MSA2OC45MjMwNzY5LDUzLjE2OTIzMDcgQzY4LjkyMzA3NjksNDQuNTA0NjE1NCA2MS44MzM4NDYxLDM3LjQxNTM4NDYgNTMuMTY5MjMwNywzNy40MTUzODQ2IEw1My4xNjkyMzA3LDM3LjQxNTM4NDYgWiIgaWQ9Iui3r+W+hCIgZmlsbD0iI0ZGRkZGRiI+PC9wYXRoPgogICAgICAgICAgICA8cGF0aCBkPSJNNDMuMzIzMDc2OSw1My4xNjkyMzA3IEM0My4zMjMwNzY5LDU4LjYwNzExMTQgNDcuNzMxMzUwMSw2My4wMTUzODQ2IDUzLjE2OTIzMDcsNjMuMDE1Mzg0NiBDNTguNjA3MTExNCw2My4wMTUzODQ2IDYzLjAxNTM4NDYsNTguNjA3MTExNCA2My4wMTUzODQ2LDUzLjE2OTIzMDcgQzYzLjAxNTM4NDYsNDcuNzMxMzUwMSA1OC42MDcxMTE0LDQzLjMyMzA3NjkgNTMuMTY5MjMwNyw0My4zMjMwNzY5IEM0Ny43MzEzNTAxLDQzLjMyMzA3NjkgNDMuMzIzMDc2OSw0Ny43MzEzNTAxIDQzLjMyMzA3NjksNTMuMTY5MjMwNyBaIiBpZD0i6Lev5b6EIiBmaWxsPSIjMzMzNjNBIj48L3BhdGg+CiAgICAgICAgPC9nPgogICAgPC9nPgo8L3N2Zz4=
-// @version      2026.12.04.02
+// @version      2026.12.04.03
 // @description  弹幕循环发送 一键续牌 查看真实人数/查看主播数据 已播时长 一键签到(直播间/车队/鱼吧/客户端) 一键领取鱼粮(宝箱/气泡/任务) 一键寻宝 送出指定数量的礼物 一键清空背包 屏蔽广告 调节弹幕大小 自动更新 同屏画中画/多直播间小窗观看/可在斗鱼看多个平台直播 获取真实直播流地址 自动抢礼物红包 背包信息扩展 简洁模式 夜间模式 开播提醒 幻神模式 关键词回复 关键词禁言 自动谢礼物 自动抢宝箱 弹幕右键信息扩展 防止下播自动跳转 影院模式 直播时间流控制 弹幕投票 直播滤镜 直播音频流 账号多开/切换 显示粉丝牌获取日期 月消费数据显示 弹幕时速 相机截图录制gif 全景播放器 斗鱼视频下载/弹幕ass下载 直播画面局部缩放 全站抽奖信息 直播音效增强 阻止P2P上传 显示贡献榜贡献值 恢复弹幕显示 斗鱼视频弹幕高能进度条 检测弹幕是否发送成功 查看主播配置信息 自动网页全屏 自动最高画质 弹幕无限收藏 收藏弹幕搜索 支持弹幕带图片 屏蔽弹幕背景 弹幕+1 房间VIP到期提醒 自动钓鱼 防止自动暂停直播 恢复已关闭鱼吧 弹幕小尾巴 屏蔽重复弹幕 画质增强 画中画增强
 // @author       小淳
 // @match			*://*.douyu.com/0*
@@ -360,7 +360,7 @@ function initStyles() {
 [data-ex-arena-branch]{display:contents!important}
 /* Flattening the room layout keeps its generated top and bottom strips alive. */
 [data-ex-arena-branch]::before,[data-ex-arena-branch]::after{content:none!important}
-[data-ex-arena-screen]{display:block!important;position:absolute!important;left:0!important;top:0!important;width:1280px!important;height:720px!important;margin:0!important;padding:0!important;z-index:2!important;transform-origin:0 0!important;will-change:transform;backface-visibility:hidden;transform:var(--ex-arena-projection)!important;visibility:var(--ex-arena-screen-visible,hidden)!important;background:#10151d;pointer-events:auto!important}
+[data-ex-arena-screen]{display:block!important;position:absolute!important;left:0!important;top:0!important;width:var(--arena-player-width,1280px)!important;height:var(--arena-player-height,720px)!important;margin:0!important;padding:0!important;z-index:2!important;transform-origin:0 0!important;will-change:transform;backface-visibility:hidden;transform:var(--ex-arena-projection) var(--arena-plane-scale,scale(1))!important;visibility:var(--ex-arena-screen-visible,hidden)!important;background:#10151d;pointer-events:auto!important}
 [data-ex-arena-stage]:not(.ex-arena-focus) [data-ex-arena-screen]{touch-action:none}
 /* Let the native comment scheduler measure the focused video in actual CSS pixels. */
 .ex-arena-focus[data-ex-arena-stage] [data-ex-arena-screen]{width:min(96vw,max(100px,calc((100dvh - 106px) * 16 / 9)))!important;height:auto!important;aspect-ratio:16/9;left:50%!important;top:50%!important;transform:translate(-50%,-50%)!important;visibility:visible!important}
@@ -1773,7 +1773,10 @@ function Arena_startSession(fresh, nodes, entryStatus, entryHost) {
       <div class="ex-arena-group ex-arena-reactions" hidden><button data-action="interact" aria-controls="ex-arena-reaction-panel" aria-expanded="false">互动</button>
       <div id="ex-arena-reaction-panel" role="group" aria-label="看台互动" hidden><span data-when="seated" hidden><button data-action="clap">鼓掌</button><button data-action="scarf">举围巾</button><button data-action="wave">发起人浪</button>
       <button data-action="lightwave" hidden>发起灯浪</button><button data-action="oh" title="喊一声哦（二声）">哦</button><button data-action="chorus" hidden>一起哦</button></span>
-      <div id="ex-arena-throw-panel" role="group" aria-label="投向舞台"><button data-action="throw" data-kind="egg">🥚 鸡蛋</button><button data-action="throw" data-kind="house">🏠 房子</button><button data-action="throw" data-kind="tomato">🍅 番茄</button><button data-action="group-throw" hidden>一起丢 🥚 鸡蛋</button></div></div></div></footer>
+      <div id="ex-arena-throw-panel" role="group" aria-label="投向舞台">
+      <button data-action="throw" data-kind="egg">🥚 鸡蛋</button><button data-action="throw" data-kind="house">🏠 房子</button><button data-action="throw" data-kind="tomato">🍅 番茄</button>
+      <button data-action="throw" data-kind="rose">🌹 鲜花</button><button data-action="throw" data-kind="poop">💩 狗屎</button><button data-action="throw" data-kind="trophy">🏆 奖杯</button>
+      <button data-action="group-throw" hidden>一起丢 🥚 鸡蛋</button></div></div></div></footer>
       <div class="ex-arena-flight ex-arena-group" hidden aria-label="自由镜头"><span>拖动环顾 · WASD 移动 · 空格升 / C 降</span><button data-place="stage">舞台侧面</button><button data-place="overview">全馆俯瞰</button><button data-place="exterior">场馆外观</button><button data-place="self">看看自己</button><button data-action="fly-back" class="ex-arena-primary">回到原位</button></div>
       <section class="ex-arena-modal ex-arena-full" role="alertdialog" aria-label="本馆已满" hidden><h2>本馆已满</h2><p>当前直播间的场馆名额已用完。</p><button data-action="retry">重试入馆</button><button data-action="local">进入本地看台</button><button data-action="exit">继续观看直播</button></section><div class="ex-arena-notice" role="status"></div><div class="ex-arena-shade" hidden></div>
       <section class="ex-arena-modal ex-arena-editor" role="dialog" aria-labelledby="ex-arena-avatar-title" hidden>
@@ -1804,7 +1807,7 @@ function Arena_startSession(fresh, nodes, entryStatus, entryHost) {
     const validRoom = () => !!room && !closed && nodes.stage.isConnected && nodes.aside.isConnected && Arena_route() === roomPath;
     const account = () => String("function" === typeof getUID && getUID() || "guest");
     let user = account(), room = "", custom = false, profile, draft, scene, dressing, chat, map, link, local, track, trackBinding, trackSize;
-    let editorParent = null;
+    let editorParent = null, nativeTrackWidth;
     let seat = null, candidate = null, first = false, focus = false, pending = false;
     let noticeTimer, guard, closed = false, mapFrame = 0, toolbarTimer, editingName = false, nickname = "";
     let reactionReadyAt = 0, cooldownTimer, lightEnd = 0, lightTimer, joinedLight = false, claimTimer;
@@ -1965,6 +1968,13 @@ function Arena_startSession(fresh, nodes, entryStatus, entryHost) {
         if (el) showReactions(false);
     }
     function mountPlayer() {
+        const nativeTrack = nodes.screen.querySelector(".danmu-fbb2a3");
+        const video = nodes.screen.querySelector("video");
+        nativeTrackWidth = nativeTrack?.clientWidth || video?.clientWidth || nodes.screen.clientWidth || 1280;
+        const nativeHeight = nativeTrack?.clientHeight || video?.clientHeight || nodes.screen.clientHeight || 720;
+        nodes.screen.style.setProperty("--arena-player-width", nativeTrackWidth + "px");
+        nodes.screen.style.setProperty("--arena-player-height", nativeHeight + "px");
+        nodes.screen.style.setProperty("--arena-plane-scale", `scale(${1280 / nativeTrackWidth},${720 / nativeHeight})`);
         const restoreNative = Arena_mountNative(nodes);
         const activity = new AbortController();
         const opts = {
@@ -2445,7 +2455,7 @@ function Arena_startSession(fresh, nodes, entryStatus, entryHost) {
             trackBinding?.close();
             track = projectedTrack;
             trackSize = null;
-            trackBinding = track && Arena_bindDanmakuTrack(track);
+            trackBinding = track && Arena_bindDanmakuTrack(track, nativeTrackWidth);
         }
         if (track && video) {
             const vw = video.clientWidth || 1280, vh = video.clientHeight || 720;
@@ -4362,7 +4372,7 @@ const Arena_createCatalog = function() {
         clean.name = Array.from(String(value?.name || "").replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, "").trim()).slice(0, 12).join("");
         return clean;
     }
-    const kinds = [ "clap", "scarf", "wave", "wave", "oh", "egg", "house", "tomato", "lightwave", "lightjoin" ];
+    const kinds = [ "clap", "scarf", "wave", "wave", "oh", "egg", "house", "tomato", "lightwave", "lightjoin", "rose", "poop", "trophy" ];
     function ohVoice(look) {
         return 1 === look?.gender ? 1 + look.shirtNumber % 2 : 0;
     }
@@ -4489,12 +4499,22 @@ function Arena_mountNative(nodes) {
     return () => {
         nodes.screen.style.removeProperty("--ex-arena-projection");
         nodes.screen.style.removeProperty("--ex-arena-screen-visible");
-        for (var key of [ "x", "y", "width", "height" ]) nodes.screen.style.removeProperty("--arena-track-" + key);
+        for (var key of [ "player-width", "player-height", "plane-scale" ]) nodes.screen.style.removeProperty("--arena-" + key);
+        for (const key of [ "x", "y", "width", "height" ]) nodes.screen.style.removeProperty("--arena-track-" + key);
         for (var [ node, name ] of marks) node.removeAttribute("data-" + name);
     };
 }
 
-function Arena_bindDanmakuTrack(track) {
+function Arena_commentEngine(track) {
+    const pageTrack = track.wrappedJSObject || "undefined" !== typeof unsafeWindow && unsafeWindow.document.querySelector("[data-ex-arena-track]") || track;
+    const key = Object.keys(pageTrack).find(k => k.startsWith("__reactFiber$") || k.startsWith("__reactInternalInstance$"));
+    for (let fiber = pageTrack[key]; fiber; fiber = fiber.return) {
+        const owner = fiber.stateNode;
+        if (owner?.cmdiv === pageTrack && "function" === typeof owner.cm?.resize) return owner.cm;
+    }
+}
+
+function Arena_bindDanmakuTrack(track, nativeWidth) {
     const originals = new WeakMap(), routes = new WeakMap();
     const screen = track.closest("[data-ex-arena-screen]");
     const higher = screen?.querySelector("#comment-higher-container");
@@ -4565,7 +4585,11 @@ function Arena_bindDanmakuTrack(track) {
         }
         const remaining = Math.max(0, Math.min(1, (x - route.exit) / (route.entry - route.exit)));
         const localStart = `calc(var(--arena-track-width, ${route.entry}px) * ${remaining} - ${route.width * (1 - remaining)}px)`;
-        originals.set(effect, frames);
+        const rate = animation.playbackRate;
+        originals.set(effect, {
+            frames: frames,
+            rate: rate
+        });
         effect.setKeyframes([ {
             ...frames[0],
             transform: `translateX(${localStart})`
@@ -4573,6 +4597,7 @@ function Arena_bindDanmakuTrack(track) {
             ...frames[1],
             transform: `translateX(-${route.width}px)`
         } ]);
+        if (nativeWidth > 0 && route.entry !== nativeWidth) animation.updatePlaybackRate(rate * (route.entry - route.exit) / (nativeWidth - route.exit));
     }
     function sync() {
         for (var animation of track.getAnimations({
@@ -4588,6 +4613,18 @@ function Arena_bindDanmakuTrack(track) {
         if (menus?.childElementCount) placeMenu();
     });
     track.setAttribute("data-ex-arena-track", "");
+    const engine = Arena_commentEngine(track);
+    function sizeLanes() {
+        const width = track.clientWidth, height = track.clientHeight;
+        if (width && height) engine?.resize(width, height);
+    }
+    const sizeObserver = new MutationObserver(sizeLanes);
+    sizeObserver.observe(track, {
+        attributes: true,
+        attributeFilter: [ "style" ]
+    });
+    const layoutObserver = new ResizeObserver(sizeLanes);
+    layoutObserver.observe(track);
     observer.observe(track, {
         childList: true
     });
@@ -4602,6 +4639,8 @@ function Arena_bindDanmakuTrack(track) {
     return {
         sync: sync,
         close() {
+            sizeObserver.disconnect();
+            layoutObserver.disconnect();
             observer.disconnect();
             track.removeEventListener("mouseover", point, true);
             higher?.removeEventListener("mouseover", point, true);
@@ -4616,8 +4655,11 @@ function Arena_bindDanmakuTrack(track) {
             }), ...higher?.getAnimations({
                 subtree: true
             }) ?? [] ]) {
-                const frames = originals.get(animation.effect);
-                if (frames) animation.effect.setKeyframes(frames);
+                const saved = originals.get(animation.effect);
+                if (saved) {
+                    animation.effect.setKeyframes(saved.frames);
+                    animation.updatePlaybackRate(saved.rate);
+                }
             }
         }
     };
@@ -5960,7 +6002,7 @@ class ArenaScene {
         this.invalidate();
     }
     effect(id, kind, age = 0, direction = 1) {
-        if ([ "egg", "house", "tomato" ].includes(kind)) {
+        if ([ "egg", "house", "tomato", "rose", "poop", "trophy" ].includes(kind)) {
             this.throws ??= new ArenaThrows(this.world);
             this.throws.launch(id, this.location(id), kind, age);
             kind = "throw";
@@ -6197,10 +6239,12 @@ class ArenaScene {
         clearTimeout(this.glowTimer);
         this.frame = 0;
         if (this.closed || document.hidden) return;
-        if (this.last && now - this.last < 15.6) {
+        const period = 1e3 / 60, deadline = this.nextFrameTime ?? now;
+        if (now + .5 < deadline) {
             this.frame = requestAnimationFrame(this.draw);
             return;
         }
+        this.nextFrameTime = deadline + (Math.floor((now + .5 - deadline) / period) + 1) * period;
         this.updateRenderQuality(now);
         if (this.sizeDirty) {
             this.renderer.setSize(this.width, this.height, false);
@@ -6274,7 +6318,8 @@ class ArenaScene {
             ready();
         }
         this.last = now;
-        this.wasAnimating = !!(this.flyKeys.size || now < this.until || this.throws?.flights.length || this.transition || roof.material.opacity !== goal);
+        const movingCrowd = "focus" !== this.mode && !this.hall.grounds.visible && (this.ids.length > 0 || this.near.size > 0);
+        this.wasAnimating = !!(movingCrowd || this.flyKeys.size || now < this.until || this.throws?.flights.length || this.transition || roof.material.opacity !== goal);
         if (!this.frame && this.wasAnimating) this.frame = requestAnimationFrame(this.draw); else if (!this.frame && "focus" !== this.mode) this.glowTimer = setTimeout(() => {
             if (!this.closed && !document.hidden && !this.frame) this.frame = requestAnimationFrame(this.draw);
         }, this.lowDetail || !this.people.size ? 185 : 105);
@@ -6591,6 +6636,35 @@ class ArenaThrows {
             egg.computeFaceNormals();
             egg.computeVertexNormals();
             part(egg, 16773073, 0, 0, 0, .34, .47, .34);
+        } else if ("rose" === kind) {
+            part(new THREE.CylinderGeometry(.035, .042, .9, 8), 3703106, 0, -.14, 0, 1, 1, 1);
+            for (var side of [ -1, 1 ]) {
+                const leaf = new THREE.SphereGeometry(1, 8, 5);
+                leaf.scale(.18, .055, .085);
+                leaf.rotateZ(.45 * side);
+                part(leaf, 5611076, .14 * side, -.12 + .1 * side, 0, 1, 1, 1);
+            }
+            part(new THREE.SphereGeometry(1, 12, 8), 12064578, 0, .34, 0, .2, .24, .2);
+            for (let i = 0; i < 7; i++) {
+                const angle = 2 * i * Math.PI / 7;
+                part(new THREE.SphereGeometry(1, 10, 6), i % 2 ? 14822225 : 16074594, .17 * Math.sin(angle), .34 + .025 * Math.cos(2 * angle), .17 * Math.cos(angle), .16, .19, .079, angle);
+            }
+        } else if ("poop" === kind) {
+            part(new THREE.SphereGeometry(1, 14, 8), 8800303, 0, -.21, 0, .46, .22, .41);
+            part(new THREE.SphereGeometry(1, 14, 8), 10705718, -.035, .01, 0, .35, .21, .32);
+            part(new THREE.SphereGeometry(1, 12, 8), 11954749, .025, .19, 0, .24, .17, .22);
+            const tip = new THREE.CylinderGeometry(0, .18, .32, 12);
+            for (const v of tip.vertices) if (v.y > 0) v.x -= .14;
+            tip.computeFaceNormals();
+            tip.computeVertexNormals();
+            part(tip, 11954749, .02, .38, 0, 1, 1, 1);
+        } else if ("trophy" === kind) {
+            const profile = [ [ .07, -.15 ], [ .18, -.1 ], [ .28, .05 ], [ .35, .32 ], [ .35, .39 ], [ .3, .39 ], [ .25, .1 ], [ .09, -.06 ] ];
+            part(new THREE.LatheGeometry(profile.map(([ r, y ]) => new THREE.Vector2(r, y)), 20), 16761667, 0, 0, 0, 1, 1, 1);
+            for (const side of [ -1, 1 ]) part(new THREE.TorusGeometry(.19, .041, 7, 16), 16767847, .31 * side, .16, 0, .82, 1, 1);
+            part(new THREE.CylinderGeometry(.075, .1, .23, 12), 14193700, 0, -.25, 0, 1, 1, 1);
+            part(new THREE.CylinderGeometry(.14, .26, .1, 14), 16761667, 0, -.4, 0, 1, 1, 1);
+            part(new THREE.BoxGeometry(.56, .11, .43), 4602424, 0, -.49, 0, 1, 1, 1);
         } else {
             part(new THREE.SphereGeometry(1, 12, 9), 16730421, 0, 0, 0, .45, .37, .45);
             for (let i = 0; i < 3; i++) part(new THREE.SphereGeometry(1, 6, 4), 5412421, 0, .34, 0, .075, .045, .29, i * Math.PI / 3);
@@ -8868,20 +8942,36 @@ function initHighestVideoQuality() {
 }
 
 function highestVideoQuality() {
-    let count = 0;
-    let intID1 = setInterval(() => {
-        count++;
-        if (count > 100) clearInterval(intID1);
-        const qualityContainer = document.querySelector('[class^="tipItem-"]:has([value^="画质"])') || document.querySelector('[class^="tip-"]:has([value^="画质"])');
-        if (qualityContainer) {
-            clearInterval(intID1);
-            const highestQualityOption = qualityContainer.querySelector("ul > li:first-child");
-            if (highestQualityOption) {
-                const isAlreadySelected = highestQualityOption.matches('[class^="selected-"]');
-                if (!isAlreadySelected) highestQualityOption.click();
-            }
+    let attempts = 0;
+    let openedMenu;
+    const timer = setInterval(() => {
+        if (++attempts <= 100) {
+            selectHighestQuality();
+            return;
         }
+        clearInterval(timer);
+        if (openedMenu?.panel.isConnected && "none" !== openedMenu.panel.style.display) openedMenu.button.click();
     }, 1e3);
+    function selectHighestQuality() {
+        const qualityContainer = document.querySelector('[class^="tipItem-"]:has([value^="画质"])') || document.querySelector('[class^="tip-"]:has([value^="画质"])');
+        if (!qualityContainer) return;
+        const panel = qualityContainer.closest('[class^="tip-"]');
+        const highestOption = qualityContainer.querySelector("ul > li");
+        if (highestOption) {
+            clearInterval(timer);
+            if (!highestOption.matches('[class^="selected-"], [class*=" selected-"]')) highestOption.click(); else if (openedMenu?.panel === panel) openedMenu.button.click();
+            return;
+        }
+        if ("none" !== panel?.style.display || openedMenu?.panel === panel) return;
+        const button = panel.parentElement.querySelector(':scope > [class^="text-"]');
+        if (!button) return;
+        openedMenu = {
+            panel: panel,
+            button: button
+        };
+        button.click();
+        queueMicrotask(selectHighestQuality);
+    }
 }
 
 let user_name;
@@ -15316,7 +15406,7 @@ function initPkg_Statistics() {
     s.parentNode.insertBefore(hm, s);
 }
 
-var curVersion = "2026.12.04.02";
+var curVersion = "2026.12.04.03";
 
 var isNeedUpdate = false;
 
