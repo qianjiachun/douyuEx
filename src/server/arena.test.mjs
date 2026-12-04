@@ -21,9 +21,15 @@ test("seat catalog matches the tier plan",()=>{
         assert(Number.isFinite(p.x+p.y+p.z));ids.add(i);
     }
     const boxes=v.blocks.filter(b=>b.tier===3);
-    assert.equal(boxes.length,12);assert.equal(boxes[0].first,11274);
+    assert.deepEqual(boxes.map(b=>b.section),Array.from({length:38},(_,i)=>"S"+String(i+1).padStart(2,"0")));
+    assert.equal(boxes[0].first,11274);assert.equal(boxes[12].first,11418);
+    assert.equal(v.legacyCapacity,11418);assert.equal(v.capacity,11730);
     for(const b of boxes){assert.equal(b.count,12);assert.equal(b.shape.rows,2);}
     assert.deepEqual(Object.values(v.palette).map(colors=>colors.length),[10,12,24,24]);
+    assert.equal(v.profile({jersey:4}).gender,0);
+    assert.equal(v.ohVoice(v.profile({gender:0,shirtNumber:8})),0);
+    assert.equal(v.ohVoice(v.profile({gender:1,shirtNumber:8})),1);
+    assert.equal(v.ohVoice(v.profile({gender:1,shirtNumber:9})),2);
     assert.equal(ids.size,v.capacity);assert.equal(v.blockAt(v.capacity),null);
 });
 test("spectating, contention, profile, switch, resume, release and fan-out",{timeout:110000},async t=>{
@@ -31,7 +37,7 @@ test("spectating, contention, profile, switch, resume, release and fan-out",{tim
     const clients=[];t.after(()=>{for(const c of clients)c.ws.terminate();proc.kill();});
     const [line]=await once(proc.stdout,"data"), port=String(line).trim().split(":").at(-1);
     assert.equal(await (await fetch("http://127.0.0.1:"+port+"/arena/health")).text(),"ok");
-    async function open(room,resume) {
+    async function open(room,resume,seatCapacity) {
         const ws=new WebSocket("ws://127.0.0.1:"+port+"/arena/ws?room="+room);
         const c={ws,messages:[],send:m=>ws.send(JSON.stringify(m))};
         clients.push(c);
@@ -44,7 +50,7 @@ test("spectating, contention, profile, switch, resume, release and fan-out",{tim
             throw Error("message timeout");
         };
         ws.on("message",(s,binary)=>c.messages.push(decode(s,binary)));
-        await once(ws,"open");c.send({type:"join",version:3,profile:{name:"申城",jersey:4},resume});
+        await once(ws,"open");c.send({type:"join",version:3,profile:{name:"申城",jersey:4,shirtNumber:67},resume,seatCapacity});
         c.snapshot=await c.wait(m=>m.type==="snapshot");return c;
     }
     const a=await open(6657),b=await open(6657),other=await open(6658);
@@ -53,17 +59,42 @@ test("spectating, contention, profile, switch, resume, release and fan-out",{tim
     b.send({type:"claim",seat:125});await b.wait(m=>m.type==="occupied");
     const patch=await b.wait(m=>m.seats?.some(([id,p])=>id===125&&p?.name==="申城"));
     assert.equal(patch.seats[0][1].jersey,4);
+    assert.equal(patch.seats[0][1].shirtNumber,67);
     b.send({type:"claim",seat:126});await b.wait(m=>m.type==="seat");
     b.send({type:"claim",seat:125});await b.wait(m=>m.type==="occupied");
-    a.send({type:"profile",profile:{name:"主场",hat:1}});await b.wait(m=>m.seats?.some(([id,p])=>id===125&&p?.hat===1));
-    a.send({type:"react",kind:"wave"});await b.wait(m=>m.events?.some(([id,k])=>id===125&&k==="wave"));
+    a.send({type:"profile",profile:{name:"主场",hat:1,shirtNumber:8,gender:1}});await b.wait(m=>m.seats?.some(([id,p])=>id===125&&p?.hat===1&&p.shirtNumber===8&&p.gender===1));
+    assert.deepEqual(a.snapshot.reactions,wire.reactions);
+    const stamped=wire.reactions.map((kind,id)=>[id,kind,1000]);
+    assert.deepEqual(wire.decodeReactions(new DataView(wire.encodeReactions(4,2,stamped,1111))).events.map(e=>e.slice(0,3)),stamped);
+    a.send({type:"react",kind:"oh"});b.send({type:"react",kind:"house"});
+    for(const receiver of [a,b]){
+        const heard=new Set();
+        while(heard.size<2){
+            const batch=await receiver.wait(m=>m.events?.length);
+            for(const [id,kind] of batch.events)heard.add(id+":"+kind);
+        }
+        assert.deepEqual(heard,new Set(["125:oh","126:house"]));
+    }
+    b.send({type:"react",kind:"tomato"});
+    await new Promise(resolve=>setTimeout(resolve,wire.reactionIntervalMs+20));
+    assert.ok(!a.messages.some(m=>m.events?.some(([id,kind])=>id===126&&kind==="tomato")));
+    a.send({type:"react",kind:"wave"});
+    await b.wait(m=>m.events?.some(([id,k])=>id===125&&k==="wave"));
     assert(!other.messages.some(m=>m.seats?.length||m.events?.length));
     other.send({type:"claim",seat:125});
     await other.wait(m=>m.type==="seat" && m.seat===125);
     b.send({type:"sync"});
     const sync=await b.wait(m=>m.type==="snapshot");
     assert.equal(sync.room,"6657");assert(sync.seq>0);
-    assert(sync.seats.some(([id,p])=>id===125&&p.name==="主场"));
+    assert(sync.seats.some(([id,p])=>id===125&&p.name==="主场"&&p.shirtNumber===8&&p.gender===1));
+    await new Promise(resolve=>setTimeout(resolve,wire.reactionIntervalMs+20));
+    a.send({type:"react",kind:"lightwave"});
+    await b.wait(m=>m.events?.some(([id,k])=>id===125&&k==="lightwave"));
+    b.send({type:"react",kind:"lightjoin"});
+    await a.wait(m=>m.events?.some(([id,k])=>id===126&&k==="lightjoin"));
+    const observer=await open(6657);
+    assert.deepEqual(observer.snapshot.events.filter(e=>e[1].startsWith("light")).map(e=>e.slice(0,2)),[[125,"lightwave"],[126,"lightjoin"]]);
+    observer.ws.close();
     const gone=once(a.ws,"close");a.ws.terminate();await gone;
     const wrongRoom=await open(6658,a.snapshot.token);
     assert.equal(wrongRoom.snapshot.seat,null);assert.notEqual(wrongRoom.snapshot.token,a.snapshot.token);
@@ -71,6 +102,18 @@ test("spectating, contention, profile, switch, resume, release and fan-out",{tim
     resumed.send({type:"claim",seat:127});await resumed.wait(m=>m.type==="seat");
     await b.wait(m=>m.seats?.some(([id,p])=>id===125&&p===null)&&m.seats.some(([id,p])=>id===127&&p));
     resumed.send({type:"leave"});await b.wait(m=>m.seats?.some(([id,p])=>id===127&&p===null));
+    const suite=wire.capacity-1, originalSuite=wire.legacyCapacity-1;
+    const current=await open(8080,null,wire.capacity);
+    assert.equal(current.snapshot.seatCapacity,wire.capacity);
+    current.send({type:"claim",seat:suite});await current.wait(m=>m.type==="seat"&&m.seat===suite);
+    const legacy=await open(8080);
+    assert.equal(legacy.snapshot.seatCapacity,wire.legacyCapacity);
+    assert.deepEqual(legacy.snapshot.seats,[]);
+    legacy.send({type:"claim",seat:suite-1});
+    legacy.send({type:"sync"});assert.equal((await legacy.wait(m=>m.type==="snapshot")).seat,null);
+    legacy.send({type:"claim",seat:originalSuite});await legacy.wait(m=>m.type==="seat"&&m.seat===originalSuite);
+    current.send({type:"sync"});const shared=await current.wait(m=>m.type==="snapshot");
+    assert.deepEqual(shared.seats.map(([id])=>id).sort((x,y)=>x-y),[originalSuite,suite]);
     const load=Number(process.env.ARENA_TEST_CLIENTS||0);
     if(load){
         const crowd=[];

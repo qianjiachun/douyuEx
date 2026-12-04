@@ -11,7 +11,7 @@ module.exports = function Arena_createVenue() {
             [213,214,215], [216,217,218,219,220,221,222,223,224], [225,226,227],
             [228,229,230,231], [232,233,234]
         ] },
-        { rows: 11, base: 16, rise: .64, depth: 10.6, x: 57, z: 47, radius: 22, sides: [
+        { rows: 11, base: 20.0, rise: .46, depth: 10.6, x: 57, z: 47, radius: 22, sides: [
             [323,324,301,302], [303,304,305], [306,307,308], [309,310], [311,312,313,314,315],
             [316], [317,318,319,320], [321,322]
         ] }
@@ -38,11 +38,17 @@ module.exports = function Arena_createVenue() {
                 { ...shape, rows: 5, depth: 4.3, x: 31, z: 21, radius: 5, base: .65, rise: .43 });
         }));
     }
-    // Twelve virtual boxes occupy the concourse gap behind the middle long stands.
-    // Append them so existing public seat numbers keep their original coordinates.
+    // S01–S12 retain their original seat IDs. The remaining short-end and
+    // corner rooms complete the second-level hospitality ring.
     const suite={rows:2, base:14.55, rise:.30, depth:1.82, x:55.2, z:45.2, radius:26.2};
     for(const side of [0,4]) for(let i=0;i<6;i++)
         add("S"+String((side===0?0:6)+i+1).padStart(2,"0"),side,(i+.025)/6,(i+.975)/6,3,"",suite,6);
+    const legacyCapacity=capacity;
+    let suiteNumber=13;
+    for(const side of [1,2,3,5,6,7]){
+        const rooms=side%2?4:5;
+        for(let i=0;i<rooms;i++)add("S"+suiteNumber++,side,(i+.025)/rooms,(i+.975)/rooms,3,"",suite,6);
+    }
     function blockAt(id) {
         if (!Number.isInteger(id) || id < 0 || id >= capacity) return null;
         let lo = 0, hi = blocks.length - 1;
@@ -90,12 +96,22 @@ module.exports = function Arena_createVenue() {
             const n = value && value[key];
             clean[key] = Number.isInteger(n) && n >= 0 && n < limits[key] ? n : 0;
         }
+        const number = value?.shirtNumber;
+        // Older peers send only appearance fields. Give the same jersey a stable
+        // number in every viewer's copy, including after a new snapshot.
+        clean.shirtNumber = Number.isInteger(number) && number >= 1 && number <= 99 ? number :
+            1 + Object.values(clean).reduce((hash, field) => (hash * 31 + field) >>> 0, 0) % 99;
+        clean.glasses = [1,2].includes(value?.glasses) ? value.glasses : 0;
+        clean.gender = value?.gender === 1 ? 1 : 0;
         clean.name = Array.from(String(value?.name || "").replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g,"").trim()).slice(0,12).join("");
         return clean;
     }
     // Reaction-only packets share the same sequence stream as JSON seat patches.
     // Header: sequence, online count, server time. Each action uses five bytes.
-    const kinds=["clap","scarf","wave","wave"];
+    const kinds=["clap","scarf","wave","wave","oh","egg","house","tomato","lightwave","lightjoin"];
+    function ohVoice(look) {
+        return look?.gender===1 ? 1+(look.shirtNumber%2) : 0;
+    }
     function encodeReactions(seq,count,events,now){
         const buffer=new ArrayBuffer(14+5*events.length),view=new DataView(buffer);
         view.setUint32(0,seq);view.setUint16(4,count);view.setFloat64(6,now);
@@ -112,9 +128,11 @@ module.exports = function Arena_createVenue() {
         const now=view.getFloat64(6),events=[];
         for(let i=14;i<view.byteLength;i+=5){
             const kind=view.getUint8(i+2);
-            events.push([view.getUint16(i),kinds[kind],now-view.getUint16(i+3),kind===3?-1:1]);
+            const event=[view.getUint16(i),kinds[kind],now-view.getUint16(i+3)];
+            if(event[1]==="wave")event.push(kind===3?-1:1);
+            events.push(event);
         }
         return {type:"patch",seq:view.getUint32(0),count:view.getUint16(4),now,seats:[],events};
     }
-    return { blocks, capacity, blockAt, point, seat, profile, palette, encodeReactions, decodeReactions };
+    return { blocks, capacity, legacyCapacity, blockAt, point, seat, profile, palette, ohVoice, reactionIntervalMs:1000, reactions:[...new Set(kinds)], encodeReactions, decodeReactions };
 };
