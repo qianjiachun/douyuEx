@@ -22,6 +22,7 @@ location = /arena/ws {
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection "upgrade";
     proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
     proxy_read_timeout 90s;
     proxy_send_timeout 90s;
 }
@@ -30,6 +31,8 @@ location = /arena/health {
     proxy_pass http://127.0.0.1:8787;
 }
 ```
+
+宝塔的 `start` 启动脚本会自动设置 `ARENA_TRUST_PROXY=1`，让场馆服务使用本机 Nginx 写入的 `X-Real-IP`。重载 Nginx 后，在宝塔重启 Node 项目。用于直连时，可运行 `node server.mjs`，默认按 TCP 对端 IP 计数。
 
 ## 3. 确认公网连接
 
@@ -40,6 +43,8 @@ location = /arena/health {
 每次进场都先尝试 `wss://ws.douyuex.com/arena/ws`。首次连接失败或 3 秒内未收到有效快照时进入离线模式。观众可在本次入场期间手动切换模式。已建立过的连接意外断开时会尝试重连，持续 60 秒仍未恢复则切到离线。
 
 ## 容量与重启
+
+同一个客户端 IP 在所有直播间合计最多维持 30 个场馆 WebSocket。握手成功即占用名额，包括尚未发送加入消息的连接。第 31 个连接在握手时收到 HTTP 429。连接关闭时立即释放该 IP 的名额。
 
 每个数字直播间只有一个场馆。默认上限为 10,000 人，浏览地图和意外断线后的 60 秒均占用名额。已满时返回 WebSocket 关闭码 4001，新观众可重试、进入本地看台或返回直播。主动退出立即释放名额和座位。每间房独立维护座位、增量序号和重连凭证。界面在线数只计当前在线连接。
 
