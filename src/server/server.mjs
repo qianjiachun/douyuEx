@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
+import { isIP, SocketAddress } from "node:net";
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import { Sender, WebSocketServer, WebSocket } from "ws";
 
@@ -11,6 +12,9 @@ if (!Number.isInteger(clientsPerArena) || clientsPerArena < 1 || clientsPerArena
     throw new Error("ARENA_CAPACITY must be between 1 and 10000");
 }
 const rooms = new Map();
+const maxConnectionsPerIp = 30;
+const connectionsPerIp = new Map();
+const trustLocalProxy = process.env.ARENA_TRUST_PROXY === "1";
 let slowConnections=0;
 if(process.send){
     const lag=monitorEventLoopDelay({resolution:10});lag.enable();
@@ -99,6 +103,32 @@ const server = createServer((req, res) => {
     res.end(healthy ? "ok" : "Not found");
 });
 const sockets = new WebSocketServer({ noServer: true, maxPayload: 1024, perMessageDeflate: false });
+
+function normalizeIp(address) {
+    const family = isIP(address);
+    if (family === 4) return address;
+    if (family !== 6) return undefined;
+    const ipv6 = new SocketAddress({ address, family: "ipv6" }).address;
+    if (ipv6.startsWith("::ffff:") && isIP(ipv6.slice(7)) === 4) return ipv6.slice(7);
+    return ipv6;
+}
+
+function clientIp(req) {
+    const peerIp = normalizeIp(req.socket.remoteAddress);
+    if (trustLocalProxy && (peerIp === "127.0.0.1" || peerIp === "::1")) {
+        const forwarded = req.headers["x-real-ip"];
+        if (typeof forwarded === "string" && !forwarded.includes("%")) {
+            return normalizeIp(forwarded.trim()) || peerIp;
+        }
+    }
+    return peerIp;
+}
+
+function rejectUpgrade(stream, status) {
+    stream.once("error", () => stream.destroy());
+    stream.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+}
+
 server.on("upgrade", (req, stream, head) => {
     let url;
     try { url = new URL(req.url, "http://localhost"); } catch { return stream.destroy(); }
@@ -106,15 +136,27 @@ server.on("upgrade", (req, stream, head) => {
     const origin = req.headers.origin;
     if (url.pathname !== "/arena/ws" || !/^\d{1,14}$/.test(room || "") ||
         (origin && origin !== "https://www.douyu.com" && !localOrigin.test(origin))) {
-        return stream.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+        return rejectUpgrade(stream, "403 Forbidden");
+    }
+    const ip = clientIp(req);
+    if (!ip) return stream.destroy();
+    const connectionCount = connectionsPerIp.get(ip) || 0;
+    if (connectionCount >= maxConnectionsPerIp) {
+        return rejectUpgrade(stream, "429 Too Many Requests");
     }
     sockets.handleUpgrade(req, stream, head, socket => {
+        connectionsPerIp.set(ip, connectionCount + 1);
         socket.data = { room: String(Number(room)), stream, person: null, window: 0, requests: 0, alive: true };
         socket.data.handshake = setTimeout(() => socket.close(1008, "join timeout"), 6000);
         socket.on("error", () => socket.terminate());
         socket.on("pong", () => { socket.data.alive = true; });
         socket.on("message", raw => handleMessage(socket, raw));
-        socket.on("close", () => handleClose(socket));
+        socket.once("close", () => {
+            const remaining = connectionsPerIp.get(ip) - 1;
+            if (remaining === 0) connectionsPerIp.delete(ip);
+            else connectionsPerIp.set(ip, remaining);
+            handleClose(socket);
+        });
     });
 });
 function handleMessage(socket, raw) {
