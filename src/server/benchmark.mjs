@@ -18,7 +18,8 @@ async function receive(){
     const stamps=new Float64Array(shared), clients=new Map(),hist=new Uint32Array(10001);
     let bytes=0,closed=0,active=false,samples=0,burstSamples=0,burstMax=0;
     async function join(id){
-        const ws=new WebSocket(url,{perMessageDeflate:false});
+        const ip = "2001:db8::" + (Math.floor(id / 30) + 1).toString(16);
+        const ws = new WebSocket(url, { perMessageDeflate: false, headers: { "X-Real-IP": ip } });
         const c={ws,frames:0,events:0,wireEvents:0};
         ws.on("error",()=>{});ws.on("close",()=>closed++);
         await once(ws,"open");
@@ -75,7 +76,10 @@ async function receive(){
 async function run(){
     const total=Number(process.env.ARENA_TEST_CLIENTS||10000),seconds=Number(process.env.ARENA_TEST_SECONDS||1800);
     assert(Number.isInteger(total)&&total>=32&&total<=10000);assert(seconds>0);
-    const proc=fork(new URL("./server.mjs",import.meta.url),[],{silent:true,env:{...process.env,ARENA_CAPACITY:String(total),PORT:"0",ARENA_HOST:"127.0.0.1"}});
+    const proc = fork(new URL("./server.mjs", import.meta.url), [], {
+        silent: true,
+        env: { ...process.env, ARENA_CAPACITY: String(total), PORT: "0", ARENA_HOST: "127.0.0.1", ARENA_TRUST_PROXY: "1" }
+    });
     const workers=[],stats=[];
     try{
         const [line]=await once(proc.stdout,"data");
@@ -87,7 +91,8 @@ async function run(){
         for(const n of new Set([Math.min(1000,total),Math.min(5000,total),total])){
             await request({op:"join",n});console.log("connected",n);
         }
-        const overflow=new WebSocket(url);overflow.on("open",()=>overflow.send('{"type":"join","version":3}'));
+        const overflow = new WebSocket(url, { headers: { "X-Real-IP": "2001:db8::ffff" } });
+        overflow.on("open", () => overflow.send('{"type":"join","version":3}'));
         const [code]=await once(overflow,"close");assert.equal(code,4001);console.log("overflow",code);
         for(let start=0;start<total;start+=100){
             await request({op:"claim",start,n:Math.min(100,total-start)});await delay(240);

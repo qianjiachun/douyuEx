@@ -2,11 +2,13 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {once} from "node:events";
+import {setTimeout as delay} from "node:timers/promises";
 import {fileURLToPath} from "node:url";
 import {WebSocket} from "ws";
 import createVenue from "./venue.cjs";
 
 const wire=createVenue();
+const connectionsPerIp = 30;
 function decode(raw,binary){
     return binary ? wire.decodeReactions(new DataView(raw.buffer,raw.byteOffset,raw.byteLength)) : JSON.parse(raw);
 }
@@ -33,12 +35,16 @@ test("seat catalog matches the tier plan",()=>{
     assert.equal(ids.size,v.capacity);assert.equal(v.blockAt(v.capacity),null);
 });
 test("spectating, contention, profile, switch, resume, release and fan-out",{timeout:110000},async t=>{
-    const proc=spawn(process.execPath,[fileURLToPath(new URL("server.mjs",import.meta.url))],{env:{...process.env,PORT:"0"},stdio:["ignore","pipe","inherit"]});
+    const proc = spawn(process.execPath, [fileURLToPath(new URL("server.mjs", import.meta.url))], {
+        env: { ...process.env, PORT: "0", ARENA_HOST: "127.0.0.1", ARENA_TRUST_PROXY: "1" },
+        stdio: ["ignore", "pipe", "inherit"]
+    });
     const clients=[];t.after(()=>{for(const c of clients)c.ws.terminate();proc.kill();});
     const [line]=await once(proc.stdout,"data"), port=String(line).trim().split(":").at(-1);
     assert.equal(await (await fetch("http://127.0.0.1:"+port+"/arena/health")).text(),"ok");
-    async function open(room,resume,seatCapacity) {
-        const ws=new WebSocket("ws://127.0.0.1:"+port+"/arena/ws?room="+room);
+    async function open(room, resume, seatCapacity, ip) {
+        const options = ip ? { headers: { "X-Real-IP": ip } } : undefined;
+        const ws = new WebSocket("ws://127.0.0.1:" + port + "/arena/ws?room=" + room, options);
         const c={ws,messages:[],send:m=>ws.send(JSON.stringify(m))};
         clients.push(c);
         c.wait=async filter=>{
@@ -119,7 +125,10 @@ test("spectating, contention, profile, switch, resume, release and fan-out",{tim
         const crowd=[];
         while(crowd.length<load){
             const start=crowd.length;
-            const group=await Promise.all(Array.from({length:Math.min(32,load-start)},()=>open(9000)));
+            const group = await Promise.all(Array.from({ length: Math.min(32, load - start) }, (_, index) => {
+                const ip = "2001:db8::" + (Math.floor((start + index) / connectionsPerIp) + 1).toString(16);
+                return open(9000, undefined, undefined, ip);
+            }));
             await Promise.all(group.map(async(c,i)=>{c.send({type:"claim",seat:start+i});await c.wait(m=>m.type==="seat");}));
             crowd.push(...group);
         }
@@ -127,6 +136,70 @@ test("spectating, contention, profile, switch, resume, release and fan-out",{tim
         await Promise.all(crowd.map(c=>c.wait(m=>m.events?.some(([id,k])=>id===0&&k==="clap"))));
         console.log(load+" seated clients received clap in "+(Date.now()-start)+" ms");
     }
+});
+
+test("per-IP WebSocket limits span rooms and release on close", { timeout: 12000 }, async t => {
+    async function startServer(t, trustProxy) {
+        const proc = spawn(process.execPath, [fileURLToPath(new URL("server.mjs", import.meta.url))], {
+            env: { ...process.env, PORT: "0", ARENA_HOST: "127.0.0.1", ARENA_TRUST_PROXY: trustProxy ? "1" : "0" },
+            stdio: ["ignore", "pipe", "inherit"]
+        });
+        const sockets = [];
+        t.after(() => {
+            for (const ws of sockets) ws.terminate();
+            proc.kill();
+        });
+        const [line] = await once(proc.stdout, "data");
+        const port = String(line).trim().split(":").at(-1);
+        return (room, ip) => new Promise((resolve, reject) => {
+            const options = ip ? { headers: { "X-Real-IP": ip } } : undefined;
+            const ws = new WebSocket("ws://127.0.0.1:" + port + "/arena/ws?room=" + room, options);
+            sockets.push(ws);
+            ws.once("error", reject);
+            ws.once("open", () => resolve({ status: 101, ws }));
+            ws.once("unexpected-response", (_request, response) => {
+                response.resume();
+                resolve({ status: response.statusCode });
+                ws.terminate();
+            });
+        });
+    }
+
+    await t.test("trusted proxy separates clients and normalizes addresses", async t => {
+        const dial = await startServer(t, true);
+        const ip = "198.51.100.10";
+        const active = await Promise.all(Array.from({ length: connectionsPerIp }, () => dial(6657, ip)));
+        for (const connection of active) assert.equal(connection.status, 101);
+        assert.equal((await dial(6658, "::ffff:c633:640a")).status, 429);
+        assert.equal((await dial(6658, "198.51.100.11")).status, 101);
+
+        const gracefulClose = once(active[0].ws, "close");
+        active[0].ws.close();
+        await gracefulClose;
+        assert.equal((await dial(6658, ip)).status, 101);
+
+        const abruptClose = once(active[1].ws, "close");
+        active[1].ws.terminate();
+        await abruptClose;
+        let replacement = await dial(6658, ip);
+        for (let retry = 0; replacement.status === 429 && retry < 20; retry++) {
+            await delay(10);
+            replacement = await dial(6658, ip);
+        }
+        assert.equal(replacement.status, 101);
+        assert.equal((await dial(6657, ip)).status, 429);
+
+        const direct = await Promise.all(Array.from({ length: connectionsPerIp }, () => dial(6657)));
+        for (const connection of direct) assert.equal(connection.status, 101);
+        assert.equal((await dial(6657, "192.0.2.3, 192.0.2.4")).status, 429);
+    });
+
+    await t.test("direct connections use the peer IP despite forwarding headers", async t => {
+        const dial = await startServer(t, false);
+        const active = await Promise.all(Array.from({ length: connectionsPerIp }, (_, index) => dial(6657, "192.0.2." + (index + 1))));
+        for (const connection of active) assert.equal(connection.status, 101);
+        assert.equal((await dial(6658, "192.0.2." + (connectionsPerIp + 1))).status, 429);
+    });
 });
 
 
