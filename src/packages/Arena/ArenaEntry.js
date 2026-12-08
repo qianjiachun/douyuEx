@@ -147,7 +147,7 @@ function Arena_showEntryGuide(root) {
         event.stopPropagation();
         if (event.key === "Escape") event.preventDefault();
     });
-    function dismiss() {
+    function dismiss(restoreToolbarFocus = true) {
         try {
             localStorage.setItem(ArenaEntryGuideSeenKey, String(ArenaEntryGuideVersion));
         } catch (error) {
@@ -155,9 +155,9 @@ function Arena_showEntryGuide(root) {
         }
         guide.close();
         guide.remove();
-        root.querySelector(".vtoolbar-menu__trigger")?.focus({preventScroll:true});
+        if (restoreToolbarFocus) root.querySelector(".vtoolbar-menu__trigger")?.focus({preventScroll:true});
     }
-    guide.querySelector("header button").addEventListener("click", dismiss);
+    guide.querySelector("header button").addEventListener("click", event => dismiss(event.detail === 0));
     Arena_bindEntryIntent(guide.querySelector(".ex-arena-guide-enter"));
     guide.querySelector(".ex-arena-guide-enter").addEventListener("click", () => {
         dismiss();

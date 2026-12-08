@@ -27,7 +27,6 @@ html[data-ex-arena-ancestor],body[data-ex-arena-ancestor]{overflow:hidden!import
 .ex-arena-entering>span{display:inline-flex;align-items:center;gap:10px;padding:10px 16px;border:1px solid #526674;border-radius:9px;background:#14212c;color:#eff5f7;font:600 14px/1.5 "Inter","Microsoft YaHei",sans-serif;box-shadow:0 4px 18px #0004}
 .ex-arena-entering>span::before{content:"";width:13px;height:13px;border:2px solid #536673;border-top-color:#a4ede5;border-radius:50%;animation:ex-arena-enter-spin .8s linear infinite}
 @keyframes ex-arena-enter-spin{to{transform:rotate(1turn)}}
-@media(prefers-reduced-motion:reduce){.ex-arena-entering>span::before{animation:none}}
 .ex-arena-arrival .ex-arena-field{pointer-events:none}
 .ex-arena-ui *{box-sizing:border-box}
 .ex-arena-field{position:absolute;inset:0;background:#111a29;z-index:0;overflow:hidden;pointer-events:auto;touch-action:none;cursor:grab;outline:none}
