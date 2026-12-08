@@ -108,7 +108,9 @@ function build() {
     __DOUYUEX_GUIDE_DRESS__: "guide-dressing.webp",
     __DOUYUEX_GUIDE_OVERVIEW_WEBP__: "guide-overview.webp",
     __DOUYUEX_GUIDE_STANDS_WEBP__: "guide-stands.webp",
-    __DOUYUEX_OH_LOW__: "oh-low.wav",
+    __DOUYUEX_OH_MALE_01__: "oh-male-01.mp3",
+    __DOUYUEX_OH_MALE_02__: "oh-male-02.mp3",
+    __DOUYUEX_OH_MALE_03__: "oh-male-03.mp3",
     __DOUYUEX_OH_HIGH__: "oh-high.wav",
   })) {
     const asset = fs.readFileSync(path.join(__dirname, "src/packages/Arena/assets", file));
@@ -123,9 +125,7 @@ function build() {
 
   const { header, body } = extractHeader(template);
   const shakenBody = treeShake(body);
-  const audioNotices = ["ArenaVoices-NOTICE.txt", "AISHELL-3-LICENSE.txt"].map(file =>
-    fs.readFileSync(path.join(__dirname, "src/packages/Arena/assets", file), "utf8").trim()
-  ).join("\n\n");
+  const audioNotices = fs.readFileSync(path.join(__dirname, "src/packages/Arena/assets/ArenaVoices-NOTICE.txt"), "utf8").trim();
   const scriptHeader = header + "\n/*\n" + audioNotices + "\n*/\n";
 
   fs.writeFileSync("./dist/douyuex.js", scriptHeader + shakenBody);
