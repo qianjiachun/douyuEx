@@ -579,9 +579,9 @@ function Arena_startSession(fresh,nodes,entryStatus,entryHost){
                     if(kind==="lightwave")return local.lightwave(seat);
                     if(kind==="wave")return local.wave(seat);
                     if(action==="chorus"){
-                        voices.play(seat,0,cat.ohVoice(profile),{chorus:true});
+                        voices.play(seat,0,cat.ohVoice(profile));
                         for(const voice of local.nearbyVoices(seat)){
-                            voices.play(voice.id,0,cat.ohVoice(people.get(voice.id)),{...voice,chorus:true});
+                            voices.play(voice.id,0,cat.ohVoice(people.get(voice.id)),voice);
                         }
                         return;
                     }
