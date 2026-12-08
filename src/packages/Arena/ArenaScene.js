@@ -38,6 +38,8 @@ class ArenaScene {
             this.positions=new Map();this.indices=new Map();this.ids=[];
             this.makeCrowd();
             this.draw=this.draw.bind(this);
+            this.stageHits=new Map();
+            this.stageHit=this.stageHit.bind(this);
             field.appendChild(this.renderer.domElement);
             this.renderer.domElement.className="ex-arena-world";
             this.bindVideo(screen.querySelector("video"));
@@ -190,11 +192,15 @@ class ArenaScene {
             target.set(seat.x,seat.y+1.12,seat.z);
             this.flight.copy(target).add(new THREE.Vector3(-2*Math.sin(seat.angle),.55,-2*Math.cos(seat.angle)));
         }else if(place==="exterior"){this.flight.set(52,56,139);target.y=11;}
-        else if(place==="stage")this.flight.set(3.2,7.6,16);
+        else if(place==="stage"){
+            target.y=1.05;
+            const pullback=THREE.Math.clamp(1.28/this.camera.aspect,1,2.2);
+            this.flight.set(7.9*pullback,7.65,13.8*pullback);
+        }
         else {this.flight.set(32,72,56);target.y=6;}
         const dx=this.flight.x-target.x,dz=this.flight.z-target.z;
         this.yaw=Math.atan2(dx,dz);this.pitch=Math.atan2(target.y-this.flight.y,Math.hypot(dx,dz));
-        this.zoom=place==="stage"?67:56;this.invalidate();
+        this.zoom=place==="stage"?69:56;this.invalidate();
     }
     advanceFlight(now){
         const k=this.flyKeys;
@@ -292,6 +298,9 @@ class ArenaScene {
     }
     resetEffects(){
         this.throws?.clear();
+        clearTimeout(this.glowTimer);
+        this.stageHits.clear();this.lastStageHit=this.stageSweepAt=-Infinity;this.stageBurst=false;
+        this.hall.stageLED.material.uniforms.sweep.value=-1;
         this.actions.clear();this.uniforms.wave.value=-20;this.uniforms.lightStart.value=-20;this.light=null;this.lightSeats.clear();this.lightRows.clear();
         this.until=0;this.crowdDirty=true;this.invalidate();
     }
@@ -322,6 +331,7 @@ class ArenaScene {
         if(kind==="wave"){
             this.uniforms.wave.value=start;this.uniforms.angle.value=this.location(id).angle;
             this.uniforms.direction.value=direction===-1?-1:1;
+            this.sweepStage(start*1000,performance.now());
         }else{
             const animation=kind==="throw"?3:kind==="scarf"?2:1;
             this.actions.set(id,{kind,start,animation});
@@ -464,6 +474,22 @@ class ArenaScene {
         this.dirty=true;
         if(!this.frame&&!this.closed&&!document.hidden)this.frame=requestAnimationFrame(this.draw);
     }
+    sweepStage(at,now) {
+        if(this.lowDetail || now-at>=900 || now-(this.stageSweepAt??-Infinity)<2000)return;
+        this.stageSweepAt=at;
+    }
+    stageHit(id,hit,now) {
+        if(this.lowDetail)return;
+        if(hit-(this.lastStageHit??-Infinity)>350)this.stageBurst=false;
+        this.lastStageHit=Math.max(hit,this.lastStageHit??-Infinity);
+        for(const [seat,at] of this.stageHits)if(this.lastStageHit-at>350)this.stageHits.delete(seat);
+        if(this.lastStageHit-hit>350)return;
+        this.stageHits.set(id,Math.max(hit,this.stageHits.get(id)??-Infinity));
+        if(this.stageHits.size>=3 && !this.stageBurst){
+            this.stageBurst=true;
+            this.sweepStage(this.lastStageHit,now);
+        }
+    }
     updateRenderQuality(now) {
         const dt=now-this.last;
         this.slow=(this.wasAnimating||this.drag?.moved)&&dt>24&&dt<130?(this.slow||0)+1:Math.max(0,(this.slow||0)-1);
@@ -553,18 +579,24 @@ class ArenaScene {
         roof.visible=roof.material.opacity>.001;
         roof.material.transparent=roof.material.opacity<1;
         for(const panel of this.hall.feedback)panel.material.color.setHex(now<this.until?0xffbe85:0xffffff);
-        this.throws?.update(now);
+        const details=!this.lowDetail;
+        this.throws?.update(now,this.stageHit,details);
+        if(!details)this.stageSweepAt=-Infinity;
+        const sweep=(now-(this.stageSweepAt??-Infinity))/900, sweeping=sweep>=0 && sweep<1;
+        this.hall.stageLED.material.uniforms.sweep.value=sweeping?sweep:-1;
         this.renderer.render(this.world,this.camera);this.dirty=false;
         if(this.onFirstFrame){const ready=this.onFirstFrame;this.onFirstFrame=null;ready();}
         this.last=now;
         const movingCrowd=this.mode!=="focus" && !this.hall.grounds.visible && (this.ids.length>0 || this.near.size>0);
-        this.wasAnimating=!!(movingCrowd||this.flyKeys.size||now<this.until||this.throws?.flights.length||this.transition||roof.material.opacity!==goal);
+        this.wasAnimating=!!(movingCrowd||this.flyKeys.size||now<this.until||this.throws?.animating()||sweeping||this.transition||roof.material.opacity!==goal);
         if(!this.frame && this.wasAnimating)this.frame=requestAnimationFrame(this.draw);
-        else if(!this.frame && this.mode!=="focus"){
-            // Empty stands and exterior views only need occasional stage updates.
-            this.glowTimer=setTimeout(()=>{
+        else if(!this.frame){
+            // Focus view can sleep until a settled throw starts fading out.
+            const idle=this.mode==="focus"?Infinity:this.lowDetail || !this.people.size?185:105;
+            const delay=Math.min(idle,(this.throws?.impacts?.nextExpiry??Infinity)-now);
+            if(Number.isFinite(delay))this.glowTimer=setTimeout(()=>{
                 if(!this.closed&&!document.hidden&&!this.frame)this.frame=requestAnimationFrame(this.draw);
-            },this.lowDetail || !this.people.size?185:105);
+            },Math.max(0,delay));
         }
     }
     dispose() {

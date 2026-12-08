@@ -1,5 +1,14 @@
 // The four video faces use the same local horizontal axis in the model and DOM projection.
 const ArenaDisplay = { width:21, height:11.8125, y:14.8, depth:10.62 };
+const ArenaDeck = {
+    top:.675, floor:-.15, rimTop:.19, rimScale:1.026, halfWidth:13, halfDepth:9.5, cornerX:7, cornerZ:5,
+    walkoutX:2.25, walkouts:[[-19,-9.5],[9.5,25]], boothInner:6.6, boothOuter:11.15, boothDepth:6.5,
+    throwX:5.4, throwZ:7.2, slideX:17.5, slideZ:17.2, colors:[0x63e1ef,0xff9b62]
+};
+function Arena_deckHalfWidth(z) {
+    const {halfWidth,halfDepth,cornerX,cornerZ}=ArenaDeck;
+    return halfWidth-Math.max(0,Math.abs(z)-cornerZ)*(halfWidth-cornerX)/(halfDepth-cornerZ);
+}
 function Arena_facePoint(face, x, y, offset = 0) {
     const a = face * Math.PI/2, d = ArenaDisplay.depth + offset;
     return [Math.cos(a)*x + Math.sin(a)*d, y, -Math.sin(a)*x + Math.cos(a)*d];
@@ -49,6 +58,49 @@ class ArenaSurfaces {
         parent.add(mesh);
         return mesh;
     }
+}
+
+function Arena_stageLED(world,outline) {
+    const trim=new ArenaSurfaces(), travel=[];
+    const length=2*(14+10+2*7.5);
+    let distance=0;
+    for(let i=0;i<outline.length;i++){
+        const [x,z]=outline[i],[xx,zz]=outline[(i+1)%outline.length];
+        const color=i===0||i===4?0x829bb6:ArenaDeck.colors[x+xx<0?0:1];
+        trim.quad([x*1.002,.525,z*1.002],[xx*1.002,.525,zz*1.002],
+            [xx*1.002,.585,zz*1.002],[x*1.002,.585,z*1.002],color);
+        const end=distance+Math.hypot(xx-x,zz-z)/length;
+        travel.push(distance,end,end,distance);
+        distance=end;
+    }
+    const ring=trim.mesh(world);
+    ring.name="arena-stage-led";
+    ring.geometry.addAttribute("travel",new THREE.BufferAttribute(new Float32Array(travel),1));
+    ring.material.dispose();
+    ring.material=new THREE.ShaderMaterial({
+        uniforms:{sweep:{value:-1}},vertexColors:THREE.VertexColors,side:THREE.DoubleSide,
+        vertexShader:`
+            attribute float travel;
+            varying float perimeter;
+            varying vec3 tint;
+            void main(){
+                perimeter=travel;
+                tint=color;
+                gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
+            }
+        `,
+        fragmentShader:`
+            uniform float sweep;
+            varying float perimeter;
+            varying vec3 tint;
+            void main(){
+                float gap=mod(sweep-perimeter+1.0,1.0);
+                float pulse=sweep<0.0?0.0:(1.0-smoothstep(0.015,0.16,gap))*(1.0-smoothstep(0.85,1.0,sweep));
+                gl_FragColor=vec4(mix(tint*0.52,mix(tint,vec3(1.0),0.64),pulse),1.0);
+            }
+        `
+    });
+    return ring;
 }
 
 function Arena_sign(parent,text,w,h,x,y,z,angle,background="#172338",ink="#eeeeeb") {
@@ -568,41 +620,60 @@ function* Arena_buildHall(world,room) {
     suiteFinishes.mount(world);
     yield;
     Arena_balconySigns(world,catalog);
-    stage.box(0,-.65,0,129,1,99,0x161920);
+    stage.box(0,ArenaDeck.floor-.5,0,129,1,99,0x161920);
     // The finals floor has clipped corners, two opposing booths and axial walkouts.
-    const outline=[[-7,-9.5],[7,-9.5],[13,-5],[13,5],[7,9.5],[-7,9.5],[-13,5],[-13,-5]];
+    const {cornerX,cornerZ,halfWidth,halfDepth,rimScale,rimTop,walkoutX,walkouts}=ArenaDeck;
+    const outline=[[-cornerX,-halfDepth],[cornerX,-halfDepth],[halfWidth,-cornerZ],[halfWidth,cornerZ],
+        [cornerX,halfDepth],[-cornerX,halfDepth],[-halfWidth,cornerZ],[-halfWidth,-cornerZ]];
+    const stageLED=Arena_stageLED(world,outline);
     for(let i=0;i<outline.length;i++){
         const [x,z]=outline[i],[xx,zz]=outline[(i+1)%outline.length];
-        stage.quad([0,.67,0],[x,.67,z],[xx,.67,zz],[0,.67,0],0xa8a6a1);
-        stage.quad([x,.67,z],[xx,.67,zz],[xx,-.19,zz],[x,-.19,z],0x27323f);
-        stage.beam([x,.62,z],[xx,.62,zz],.035,0xc2aa82);
+        const side=(scale,y,upperScale,upperY,tint)=>stage.quad([x*scale,y,z*scale],[xx*scale,y,zz*scale],
+            [xx*upperScale,upperY,zz*upperScale],[x*upperScale,upperY,z*upperScale],tint);
+        side(rimScale,ArenaDeck.floor,rimScale,rimTop,0x252d39);
+        side(rimScale,rimTop,.984,.29,0x3b4859);
+        side(.984,.29,.984,.43,0x121923);
+        side(.984,.43,1,.53,0x43546a);
+        side(1,.53,1,ArenaDeck.top,0x273446);
+        stage.quad([0,.666,0],[x,.666,z],[xx,.666,zz],[0,.666,0],0x252e3b);
     }
-    // Panel joints follow the clipped edges of the illuminated competition deck.
-    const halfDeck=z=>13-Math.max(0,Math.abs(z)-5)*6/4.5;
-    for(let row=0;row<19;row++){
-        const z=row-9.5+.014,zz=z+.972;
-        const clamp=(x,at)=>Math.max(-halfDeck(at),Math.min(x,halfDeck(at)));
-        for(let col=-13;col<13;col++){
-            if(col>=Math.max(halfDeck(z),halfDeck(zz))||col+1<=-Math.max(halfDeck(z),halfDeck(zz)))continue;
-            const x=col+.014,xx=x+.972;
-            stage.quad([clamp(x,z),.675,z],[clamp(xx,z),.675,z],[clamp(xx,zz),.675,zz],[clamp(x,zz),.675,zz],
-                0xddd9cf,1-.095*Math.min(1,Math.hypot(x*.7,z)/12));
+    const rows=[-9.5,-7.25,-5,-2.5,0,2.5,5,7.25,9.5], y=ArenaDeck.top;
+    for(let row=0;row<rows.length-1;row++){
+        const z=rows[row]+.018,zz=rows[row+1]-.018;
+        const clamp=(x,z)=>Math.max(.035-Arena_deckHalfWidth(z),Math.min(x,Arena_deckHalfWidth(z)-.035));
+        for(let col=-5;col<5;col++){
+            const x=col*2.6+.018,xx=x+2.564;
+            if(x>=Math.max(Arena_deckHalfWidth(z),Arena_deckHalfWidth(zz))||
+                xx<=-Math.max(Arena_deckHalfWidth(z),Arena_deckHalfWidth(zz)))continue;
+            stage.quad([clamp(x,z),y,z],[clamp(xx,z),y,z],[clamp(xx,zz),y,zz],[clamp(x,zz),y,zz],
+                (row+col)%2===0?0x48525f:0x434d59,1-.12*Math.min(1,Math.abs(col+.5)/4));
         }
     }
-    stage.box(0,.335,17,4.5,.67,16,0xd2d0c8);
-    stage.box(0,.335,-14,4.5,.67,10,0xd2d0c8);
-    const floorMark=Arena_sign(world,"SHANGHAI  /  MAJOR",7,1.5,0,.685,0,0,"#d9d6cd","#484642");
+    for(const [start,end] of walkouts)stage.box(0,.335,(start+end)/2,2*walkoutX,.67,end-start,0x343f4e);
+    const floorMark=Arena_sign(world,"SHANGHAI  /  MAJOR",7,1.5,0,.685,0,0,"#454f5b","#95a4b4");
     floorMark.rotation.x=-Math.PI/2;
     const players=[];
-    for(const sign of [-1,1]) {
-        const edge=sign<0?0x51c7d2:0xeb895f;
-        stage.box(sign*6.6,.681,0,.045,.012,13,edge);
-        stage.box(sign*8.6,.68,6.52,4.05,.02,.07,edge);
-        stage.box(sign*8.6,.68,-6.52,4.05,.02,.07,edge);
-        stage.box(sign*9,.79,0,4.1,.24,13,0x69717b);
-        stage.box(sign*11.08,.84,0,.13,.13,13,sign<0?0x5bd0db:0xf28d60);
-        stage.box(sign*2.17,.675,17,.07,.018,16,0x95c5cb);
-        stage.box(sign*2.17,.675,-14,.07,.018,10,0x95c5cb);
+    for(const sign of [-1,1]){
+        const edge=ArenaDeck.colors[sign<0?0:1];
+        stage.box(sign*ArenaDeck.boothInner,.681,0,.065,.012,2*ArenaDeck.boothDepth,edge);
+        stage.box(sign*8.85,.68,6.52,4.5,.02,.07,edge);
+        stage.box(sign*8.85,.68,-6.52,4.5,.02,.07,edge);
+        stage.box(sign*9,.79,0,4.1,.24,13,0x263341);
+        stage.box(sign*11.08,.84,0,.13,.13,13,edge);
+        const front=sign*8.37, lip=sign*8.25;
+        stage.quad([front,.92,-5.95],[front,.92,5.95],[lip,1.56,5.43],[lip,1.56,-5.43],0x364659);
+        stage.quad([lip,1.56,-5.43],[lip,1.56,5.43],[sign*8.50,1.66,5.12],[sign*8.50,1.66,-5.12],0x566578);
+        for(let n=-2;n<=2;n++)stage.box(sign*8.28,1.36,n*2.1,.27,.07,1.84,edge);
+        for(const end of [-1,1]){
+            stage.quad([front,.92,end*5.95],[sign*10.8,.92,end*6.42],
+                [sign*10.8,1.37,end*6.04],[lip,1.56,end*5.43],0x415165);
+            stage.beam([lip,1.55,end*5.43],[sign*10.8,1.38,end*6.04],.035,edge);
+        }
+        for(const [start,end] of walkouts){
+            const z=(start+end)/2,span=end-start;
+            stage.box(sign*1.93,.676,z,.09,.018,span,0x88b2cb);
+            stage.box(sign*2.12,.675,z,.028,.018,span,0x526982);
+        }
         players.push(...Arena_teamStations(world,stage,sign));
         yield;
     }
@@ -612,6 +683,23 @@ function* Arena_buildHall(world,room) {
         const bottom=display.y-display.height/2, top=bottom+display.height;
         const half=display.width/2;
         stage.quad(at(-half,bottom,0),at(half,bottom,0),at(half,top,0),at(-half,top,0),0x172337);
+        // Place the forward-facing trim outside the video projection.
+        stage.quad(at(-half-.04,top+.06,.12),at(half+.04,top+.06,.12),
+            at(half-.72,top+.94,.28),at(-half+.72,top+.94,.28),0x35475d);
+        stage.quad(at(-half-.04,bottom-.07,.12),at(half+.04,bottom-.07,.12),
+            at(half-.45,bottom-.34,.19),at(-half+.45,bottom-.34,.19),0x394b62);
+        for(const sign of [-1,1]){
+            const color=ArenaDeck.colors[sign<0?0:1];
+            stage.quad(at(sign*(half+.06),bottom-.12,.13),at(sign*(half+.55),bottom+.48,.20),
+                at(sign*(half+.67),top-.59,.26),at(sign*(half+.06),top+.08,.13),0x2b3a4d);
+            stage.beam(at(sign*(half+.12),top+.15,.28),at(sign*(half-.57),top+.80,.31),.07,color);
+            stage.beam(at(sign*(half+.52),bottom+.58,.25),at(sign*(half+.60),bottom+2.1,.29),.062,color);
+            for(let n=0;n<6;n++){
+                const u=sign*(.45+n*1.48);
+                stage.quad(at(u,top+.28,.32),at(u+sign*1.17,top+.28,.32),
+                    at(u+sign*1.33,top+.57,.32),at(u+sign*.16,top+.57,.32),color,.64+n*.06);
+            }
+        }
         stage.beam(at(-half-.32,bottom-.2,0),at(half+.32,bottom-.2,0),.18,0x373b47);
         stage.beam(at(-half-.32,top+.25,0),at(half+.32,top+.25,0),.24,0x718092);
         for(let k=-9;k<10;k+=3) {
@@ -653,5 +741,5 @@ function* Arena_buildHall(world,room) {
     const grounds=Arena_buildEnvelope(world,roof);
     const rooftop=roof.mesh(shell);
     rooftop.material.transparent=true;
-    return {roof:rooftop,grounds,lights,seatBanks,pickTargets:pickGroup.children,feedback,players};
+    return {roof:rooftop,grounds,lights,seatBanks,pickTargets:pickGroup.children,feedback,players,stageLED};
 }
