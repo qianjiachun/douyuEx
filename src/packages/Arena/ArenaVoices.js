@@ -1,10 +1,12 @@
-const ArenaOhSamples=["__DOUYUEX_OH_LOW__","__DOUYUEX_OH_HIGH__"];
+const ArenaMaleOhSamples=["__DOUYUEX_OH_MALE_01__","__DOUYUEX_OH_MALE_02__","__DOUYUEX_OH_MALE_03__"];
+const ArenaFemaleOhSample="__DOUYUEX_OH_HIGH__";
 
 class ArenaVoices {
     constructor(enabled=true) {
         this.enabled=enabled;
         this.sections=new Map();
         this.sources=new Set();
+        this.nextMale=0;
         this.seat=null;
         this.ear={x:0,y:8,z:0};
         this.syncVolume=()=>{
@@ -56,10 +58,14 @@ class ArenaVoices {
                 this.mix=compressor;this.output=ctx.createGain();
                 compressor.connect(this.output);this.output.connect(ctx.destination);
                 this.syncVolume();
-                this.ready=Promise.all(ArenaOhSamples.map(sample=>{
-                    const bytes=Uint8Array.from(atob(sample),c=>c.charCodeAt(0));
-                    return ctx.decodeAudioData(bytes.buffer);
-                })).catch(()=>null);
+                const decode=async sample=>{
+                    try {
+                        const bytes=Uint8Array.from(atob(sample),c=>c.charCodeAt(0));
+                        return await ctx.decodeAudioData(bytes.buffer);
+                    }catch{return null;}
+                };
+                this.ready=Promise.all([Promise.all(ArenaMaleOhSamples.map(decode)),decode(ArenaFemaleOhSample)])
+                    .then(([male,female])=>({male:male.filter(Boolean),female}));
             }
             if(this.context.state==="suspended")this.context.resume().catch(()=>{});
         }catch{/* Other arena interactions still work if Web Audio is unavailable. */}
@@ -69,7 +75,8 @@ class ArenaVoices {
         const buffers=await this.ready;
         if(!buffers || this.closed || generation!==this.generation || this.context.state!=="running" || !this.output.gain.value)return;
         // Both female voice IDs from existing servers use the original isolated ó.
-        const buffer=buffers[sample===1 || sample===2 ? 1 : 0];
+        const female=sample===1 || sample===2;
+        if(female?!buffers.female:!buffers.male.length)return;
         const speaker=id===this.seat?null:Arena_catalog().seat(id);
         const mouthY=speaker?speaker.y+1.35:0;
         const distance=speaker?Math.hypot(speaker.x-this.ear.x,mouthY-this.ear.y,speaker.z-this.ear.z):0;
@@ -77,7 +84,7 @@ class ArenaVoices {
         const arrival=onset+distance/343*1000;
         const now=performance.now();
         if(now-arrival>500)return;
-        const sound={buffer,voice,speaker,mouthY,distance,arrival};
+        const sound={buffer:female?buffers.female:null,male:female?null:buffers.male,voice,speaker,mouthY,distance,arrival};
         if(distance<=18)return this.startVoice(sound);
 
         // Use reaction times so that one cheer can span multiple WS packets.
@@ -103,13 +110,15 @@ class ArenaVoices {
             }
         }
     }
-    startVoice({buffer,voice,speaker,mouthY,distance,arrival}) {
+    startVoice({buffer,male,voice,speaker,mouthY,distance,arrival}) {
         const remaining=(arrival-performance.now())/1000;
         // Reserve a few channels for neighbors even during a full-stand cheer.
         if(remaining<-.5 || this.sources.size>=(distance>18?32:64))return;
         const source=this.context.createBufferSource();
-        source.buffer=buffer;source.playbackRate.value=voice?.rate??1;
-        const gain=voice && this.context.createGain();
+        const chorus=voice?.chorus;
+        source.buffer=male?male[chorus?Math.floor(Math.random()*male.length):this.nextMale]:buffer;
+        source.playbackRate.value=voice?.rate??1;
+        const gain=voice?.gain!=null?this.context.createGain():null;
         let tail=source,filter,spatial;
         if(speaker){
             spatial=this.context.createPanner();
@@ -131,6 +140,7 @@ class ArenaVoices {
             source.disconnect();filter?.disconnect();spatial?.disconnect();gain?.disconnect();this.sources.delete(source);
         };
         source.start(this.context.currentTime+Math.max(0,remaining));
+        if(male && !chorus)this.nextMale=(this.nextMale+1)%male.length;
     }
     stop() {
         this.generation=(this.generation||0)+1;

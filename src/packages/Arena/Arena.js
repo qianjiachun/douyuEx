@@ -186,7 +186,7 @@ function Arena_startSession(fresh,nodes,entryStatus,entryHost){
     }
     function reveal() {
         if(closed)return;
-        if(window.matchMedia("(prefers-reduced-motion: reduce)").matches || !layer.animate){mount();return;}
+        if(!layer.animate){mount();return;}
         // Dissolve the finished overview over the still-playing room. Change
         // the native layout only once the overlay completely covers it.
         arrivalAnimation=layer.animate([{opacity:0},{opacity:1}],{duration:190,easing:"ease-out",fill:"forwards"});
@@ -578,8 +578,14 @@ function Arena_startSession(fresh,nodes,entryStatus,entryHost){
                     startReactionCooldown(target,now);
                     if(kind==="lightwave")return local.lightwave(seat);
                     if(kind==="wave")return local.wave(seat);
+                    if(action==="chorus"){
+                        voices.play(seat,0,cat.ohVoice(profile),{chorus:true});
+                        for(const voice of local.nearbyVoices(seat)){
+                            voices.play(voice.id,0,cat.ohVoice(people.get(voice.id)),{...voice,chorus:true});
+                        }
+                        return;
+                    }
                     if(seat!==null)effect(seat,kind,0);
-                    if(action==="chorus")for(const voice of local.nearbyVoices(seat))voices.play(voice.id,0,cat.ohVoice(people.get(voice.id)),voice);
                     if(action==="group-throw")local.groupThrow(kind);
                     return;
                 }
