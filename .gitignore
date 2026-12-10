@@ -1,4 +1,5 @@
 node_modules
+arena/
 ./component
 rules.txt
 更新步骤.txt
