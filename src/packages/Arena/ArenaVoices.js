@@ -1,10 +1,12 @@
 const ArenaOhSamples=["__DOUYUEX_OH_LOW__","__DOUYUEX_OH_HIGH__"];
+const ArenaMachineOhSamples=["__DOUYUEX_OH_MALE_01__","__DOUYUEX_OH_MALE_02__","__DOUYUEX_OH_MALE_03__"];
 
 class ArenaVoices {
     constructor(enabled=true) {
         this.enabled=enabled;
         this.sections=new Map();
         this.sources=new Set();
+        this.lastMachineOh=-1;
         this.seat=null;
         this.ear={x:0,y:8,z:0};
         this.syncVolume=()=>{
@@ -56,22 +58,39 @@ class ArenaVoices {
                 this.mix=compressor;this.output=ctx.createGain();
                 compressor.connect(this.output);this.output.connect(ctx.destination);
                 this.syncVolume();
-                this.ready=Promise.all(ArenaOhSamples.map(async sample=>{
+                const decode=async sample=>{
                     try {
                         const bytes=Uint8Array.from(atob(sample),c=>c.charCodeAt(0));
                         return await ctx.decodeAudioData(bytes.buffer);
                     }catch{return null;}
-                }));
+                };
+                this.ready=Promise.all([
+                    Promise.all(ArenaOhSamples.map(decode)),
+                    Promise.all(ArenaMachineOhSamples.map(decode))
+                ]).then(([oh,machineOh])=>({oh,machineOh}));
             }
             if(this.context.state==="suspended")this.context.resume().catch(()=>{});
         }catch{/* Other arena interactions still work if Web Audio is unavailable. */}
     }
-    async play(id,age,sample,voice) {
+    play(id,age,sample,voice) {
+        // Both female voice IDs from existing servers use the original isolated ó.
+        return this.playSample(id,age,"oh",sample===1||sample===2?1:0,voice);
+    }
+    playMachineOh(id,age,eventTime,sample,voice) {
+        if(!Number.isInteger(sample) || sample<0 || sample>=ArenaMachineOhSamples.length){
+            const random=Arena_eventRandom(id,eventTime??Date.now()-age,0x4d414348);
+            const count=ArenaMachineOhSamples.length;
+            sample=this.lastMachineOh<0?Math.floor(random()*count):
+                (this.lastMachineOh+1+Math.floor(random()*(count-1)))%count;
+        }
+        this.lastMachineOh=sample;
+        return this.playSample(id,age,"machineOh",sample,voice);
+    }
+    async playSample(id,age,bank,sample,voice) {
         const started=performance.now(),generation=this.generation;
         const buffers=await this.ready;
         if(!buffers || this.closed || generation!==this.generation || this.context.state!=="running" || !this.output.gain.value)return;
-        // Both female voice IDs from existing servers use the original isolated ó.
-        const buffer=buffers[sample===1 || sample===2 ? 1 : 0];
+        const buffer=buffers[bank][sample];
         if(!buffer)return;
         const speaker=id===this.seat?null:Arena_catalog().seat(id);
         const mouthY=speaker?speaker.y+1.35:0;
@@ -81,11 +100,14 @@ class ArenaVoices {
         const now=performance.now();
         if(now-arrival>500)return;
         const sound={buffer,voice,speaker,mouthY,distance,arrival};
-        if(distance<=18)return this.startVoice(sound);
+        this.schedule(id,sound,onset,now);
+    }
+    schedule(id,sound,onset,now) {
+        if(sound.distance<=18)return this.startVoice(sound);
 
         // Use reaction times so that one cheer can span multiple WS packets.
         // Each seat counts once within its section and overlapping vowel window.
-        const section=speaker.block.section;
+        const section=sound.speaker.block.section;
         let group=this.sections.get(section);
         if(!group)this.sections.set(section,group=new Map());
         for(const [seat,entry] of group){

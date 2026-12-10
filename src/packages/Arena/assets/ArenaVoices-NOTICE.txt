@@ -13,6 +13,11 @@ as the source recording. https://creativecommons.org/licenses/by-sa/
 DouyuEx cropped the recording, normalized its level and resampled to
 24 kHz. The female solo retains its original pitch and speed.
 
+The three male samples are user-supplied clips, embedded as received:
+oh-male-01.mp3 — oh_01_v13.050-13.515s.mp3
+oh-male-02.mp3 — oh_02_v13.605-14.000s.mp3
+oh-male-03.mp3 — oh_03_v14.090-14.515s.mp3
+
 oh-low.wav — Beijing Shell Shell Technology Co., Ltd., AISHELL-3,
 SSB06030120, 1.272–1.772 seconds. The source identifies speaker SSB0603 as
 male, age group B (14–25). Cropped with short edge fades and level-adjusted
