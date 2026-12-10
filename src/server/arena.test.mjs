@@ -32,6 +32,12 @@ test("seat catalog matches the tier plan",()=>{
     assert.equal(v.ohVoice(v.profile({gender:0,shirtNumber:8})),0);
     assert.equal(v.ohVoice(v.profile({gender:1,shirtNumber:8})),1);
     assert.equal(v.ohVoice(v.profile({gender:1,shirtNumber:9})),2);
+    assert(v.reactions.includes("machineoh"));
+    assert(v.reactions.includes("flag"));
+    assert.equal(v.seatProfile({teamBadgeId:412}).teamBadgeId,412);
+    for(const teamBadgeId of [0,-1,2.5,Infinity,Number.MAX_SAFE_INTEGER+1,"412",null]){
+        assert.equal(v.seatProfile({teamBadgeId}).teamBadgeId,undefined);
+    }
     assert.equal(ids.size,v.capacity);assert.equal(v.blockAt(v.capacity),null);
 });
 test("spectating, contention, profile, switch, resume, release and fan-out",{timeout:110000},async t=>{
@@ -70,7 +76,7 @@ test("spectating, contention, profile, switch, resume, release and fan-out",{tim
     b.send({type:"claim",seat:125});await b.wait(m=>m.type==="occupied");
     a.send({type:"profile",profile:{name:"主场",hat:1,shirtNumber:8,gender:1}});await b.wait(m=>m.seats?.some(([id,p])=>id===125&&p?.hat===1&&p.shirtNumber===8&&p.gender===1));
     assert.deepEqual(a.snapshot.reactions,wire.reactions);
-    const stamped=wire.reactions.map((kind,id)=>[id,kind,1000]);
+    const stamped=wire.reactions.filter(kind=>kind!=="flag").map((kind,id)=>[id,kind,1000]);
     assert.deepEqual(wire.decodeReactions(new DataView(wire.encodeReactions(4,2,stamped,1111))).events.map(e=>e.slice(0,3)),stamped);
     a.send({type:"react",kind:"oh"});b.send({type:"react",kind:"house"});
     for(const receiver of [a,b]){
@@ -98,6 +104,16 @@ test("spectating, contention, profile, switch, resume, release and fan-out",{tim
     await b.wait(m=>m.events?.some(([id,k])=>id===125&&k==="lightwave"));
     b.send({type:"react",kind:"lightjoin"});
     await a.wait(m=>m.events?.some(([id,k])=>id===126&&k==="lightjoin"));
+    await new Promise(resolve=>setTimeout(resolve,wire.reactionIntervalMs+20));
+    a.send({type:"react",kind:"machineoh"});
+    const firstMachine=await b.wait(m=>m.events?.some(([id,k])=>id===125&&k==="machineoh"));
+    const firstSample=firstMachine.events.find(([id,k])=>id===125&&k==="machineoh")[3];
+    assert(Number.isInteger(firstSample)&&firstSample>=0&&firstSample<3);
+    await new Promise(resolve=>setTimeout(resolve,wire.reactionIntervalMs+20));
+    b.send({type:"react",kind:"machineoh"});
+    const secondMachine=await a.wait(m=>m.events?.some(([id,k])=>id===126&&k==="machineoh"));
+    const secondSample=secondMachine.events.find(([id,k])=>id===126&&k==="machineoh")[3];
+    assert.notEqual(secondSample,firstSample);
     const observer=await open(6657);
     assert.deepEqual(observer.snapshot.events.filter(e=>e[1].startsWith("light")).map(e=>e.slice(0,2)),[[125,"lightwave"],[126,"lightjoin"]]);
     observer.ws.close();
@@ -136,6 +152,53 @@ test("spectating, contention, profile, switch, resume, release and fan-out",{tim
         await Promise.all(crowd.map(c=>c.wait(m=>m.events?.some(([id,k])=>id===0&&k==="clap"))));
         console.log(load+" seated clients received clap in "+(Date.now()-start)+" ms");
     }
+});
+
+test("team flags are private to their room and retain the action-time team", {timeout:10000}, async t=>{
+    const proc=spawn(process.execPath,[fileURLToPath(new URL("server.mjs",import.meta.url))],{
+        env:{...process.env,PORT:"0",ARENA_HOST:"127.0.0.1"},stdio:["ignore","pipe","inherit"]
+    });
+    const sockets=[];t.after(()=>{for(const socket of sockets)socket.terminate();proc.kill();});
+    const [line]=await once(proc.stdout,"data"),port=String(line).trim().split(":").at(-1);
+    async function open(room,teamBadgeId){
+        const ws=new WebSocket("ws://127.0.0.1:"+port+"/arena/ws?room="+room),packets=[];
+        sockets.push(ws);
+        ws.on("message",(raw,binary)=>packets.push({packet:decode(raw,binary),binary}));
+        await once(ws,"open");
+        const send=data=>ws.send(JSON.stringify(data));
+        async function wait(predicate){
+            for(let i=0;i<400;i++){
+                const index=packets.findIndex(predicate);
+                if(index>=0)return packets.splice(index,1)[0];
+                await delay(10);
+            }
+            assert.fail("Expected a venue packet");
+        }
+        send({type:"join",version:3,profile:{teamBadgeId}});
+        const snapshot=await wait(({packet})=>packet.type==="snapshot");
+        return {send,wait,packets,snapshot:snapshot.packet};
+    }
+    const sender=await open(6979222,412),viewer=await open(6979222),outside=await open(601514);
+    assert(sender.snapshot.reactions.includes("flag"));
+    sender.send({type:"claim",seat:42});
+    await sender.wait(({packet})=>packet.type==="seat"&&packet.seat===42);
+    const joinPatch=await viewer.wait(({packet})=>packet.seats?.some(([id,look])=>id===42&&look?.teamBadgeId===412));
+    assert.equal(joinPatch.packet.seats.find(([id])=>id===42)[1].teamBadgeId,412);
+    sender.send({type:"react",kind:"flag",teamBadgeId:424});
+    for(const receiver of [sender,viewer]){
+        const {packet,binary}=await receiver.wait(({packet})=>packet.events?.some(event=>event[1]==="flag"));
+        assert.equal(binary,false);
+        assert.deepEqual(packet.events.map(([seat,kind,,team])=>[seat,kind,team]),[[42,"flag",412]]);
+    }
+    assert(!outside.packets.some(({packet})=>packet.events?.some(event=>event[1]==="flag")));
+    await delay(wire.reactionIntervalMs+20);
+    sender.send({type:"react",kind:"flag"});
+    sender.send({type:"profile",profile:{teamBadgeId:424}});
+    const update=await viewer.wait(({packet})=>packet.events?.some(event=>event[1]==="flag")&&
+        packet.seats?.some(([id,look])=>id===42&&look?.teamBadgeId===424));
+    assert.equal(update.packet.events[0][3],412);
+    sender.send({type:"leave"});
+    await viewer.wait(({packet})=>packet.seats?.some(([id,look])=>id===42&&look===null));
 });
 
 test("per-IP WebSocket limits span rooms and release on close", { timeout: 12000 }, async t => {

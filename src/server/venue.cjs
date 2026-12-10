@@ -106,9 +106,14 @@ module.exports = function Arena_createVenue() {
         clean.name = Array.from(String(value?.name || "").replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g,"").trim()).slice(0,12).join("");
         return clean;
     }
+    function seatProfile(value) {
+        const clean=profile(value);
+        if(Number.isSafeInteger(value?.teamBadgeId) && value.teamBadgeId>0)clean.teamBadgeId=value.teamBadgeId;
+        return clean;
+    }
     // Reaction-only packets share the same sequence stream as JSON seat patches.
     // Header: sequence, online count, server time. Each action uses five bytes.
-    const kinds=["clap","scarf","wave","wave","oh","egg","house","tomato","lightwave","lightjoin","rose","poop","trophy"];
+    const kinds=["clap","scarf","wave","wave","oh","egg","house","tomato","lightwave","lightjoin","rose","poop","trophy","machineoh"];
     function ohVoice(look) {
         return look?.gender===1 ? 1+(look.shirtNumber%2) : 0;
     }
@@ -134,5 +139,5 @@ module.exports = function Arena_createVenue() {
         }
         return {type:"patch",seq:view.getUint32(0),count:view.getUint16(4),now,seats:[],events};
     }
-    return { blocks, capacity, legacyCapacity, blockAt, point, seat, profile, palette, ohVoice, reactionIntervalMs:1000, reactions:[...new Set(kinds)], encodeReactions, decodeReactions };
+    return { blocks, capacity, legacyCapacity, blockAt, point, seat, profile, seatProfile, palette, ohVoice, reactionIntervalMs:1000, reactions:[...new Set(kinds),"flag"], encodeReactions, decodeReactions };
 };

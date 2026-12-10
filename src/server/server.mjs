@@ -32,7 +32,7 @@ const actions = new Set(venue.reactions);
 const localOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
 function createHall(room) {
-    const hall = { room, people: new Map(), members: new Set(), sockets: new Set(), dirty: new Map(), events: [], membershipChanged: false, lastWave: 0 };
+    const hall = { room, people: new Map(), members: new Set(), sockets: new Set(), dirty: new Map(), events: [], membershipChanged: false, lastWave: 0, lastMachineOh: -1 };
     hall.seq = 0;
     rooms.set(room, hall);
     return hall;
@@ -83,7 +83,7 @@ function join(socket, data) {
     if (!person) {
         const hall = rooms.get(room) || createHall(room);
         if (hall.members.size >= clientsPerArena) return socket.close(4001, "room full");
-        person = { hall, seat: null, profile: venue.profile(data.profile), token: randomUUID(), lastAction: 0 };
+        person = { hall, seat: null, profile: venue.seatProfile(data.profile), token: randomUUID(), lastAction: 0 };
         hall.members.add(person);
         resumes.set(person.token, person);
     }
@@ -187,7 +187,7 @@ function handleMessage(socket, raw) {
     }
     if (data.type === "leave") { state.left = true; handleClose(socket); return socket.close(1000); }
     if (data.type === "profile") {
-        person.profile = venue.profile(data.profile);
+        person.profile = venue.seatProfile(data.profile);
         if (person.seat !== null) hall.dirty.set(person.seat, person.profile);
         if (person.seat !== null) hall.snapshot = null;
         return;
@@ -211,6 +211,10 @@ function handleMessage(socket, raw) {
             hall.lastWave = now;
         }
         const event=[person.seat,data.kind,now];
+        if(data.kind==="flag"){
+            if(!person.profile.teamBadgeId)return;
+            event.push(person.profile.teamBadgeId);
+        }
         // A JSON patch can contain a shout and a subsequent outfit or seat change.
         if(data.kind==="lightwave" || data.kind==="lightjoin"){
             const active=hall.light && now-hall.light.start<6000;
@@ -221,6 +225,12 @@ function handleMessage(socket, raw) {
             hall.light.events.set(person.seat,event);
         }
         if(data.kind==="oh")event.push(venue.ohVoice(person.profile));
+        if(data.kind==="machineoh"){
+            const sample=hall.lastMachineOh<0?Math.floor(Math.random()*3):
+                (hall.lastMachineOh+1+Math.floor(Math.random()*2))%3;
+            hall.lastMachineOh=sample;
+            event.push(sample);
+        }
         if(data.kind==="wave"){event.push(hall.direction===1?-1:1);hall.direction=event[3];hall.wave=event;}
         person.lastAction=now;
         hall.events.push(event);
@@ -249,7 +259,7 @@ setInterval(() => {
     for (const hall of rooms.values()) {
         if (!hall.dirty.size && !hall.events.length && !hall.membershipChanged) continue;
         const seq=++hall.seq, count=hall.sockets.size, now=Date.now();
-        const binary=hall.events.length>0 && !hall.dirty.size;
+        const binary=hall.events.length>0 && !hall.dirty.size && !hall.events.some(event=>event[1]==="flag"||event[1]==="machineoh");
         const msg=binary ? Buffer.from(venue.encodeReactions(seq,count,hall.events,now)) :
             Buffer.from(JSON.stringify({type:"patch",seq,count,now,seats:[...hall.dirty],events:hall.events}));
         const frame=Buffer.concat(Sender.frame(msg,{fin:true,opcode:binary?2:1,mask:false}));
