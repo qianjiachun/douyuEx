@@ -2,10 +2,10 @@ class ArenaThrows {
     constructor(world) {
         this.world=world;
         this.geometry=new Map();
-        this.material=new THREE.MeshLambertMaterial({vertexColors:THREE.FaceColors,shading:THREE.FlatShading});
         this.flights=[];
         this.arrivals=[];
         this.limit=96;
+        this.flightBatches=new Map();
         // Draw every short trail in one batch, including a full offline crowd throw.
         const trails=new THREE.BufferGeometry(),colors=new Float32Array(this.limit*6);
         this.points=new THREE.BufferAttribute(new Float32Array(this.limit*6),3).setDynamic(true);
@@ -16,6 +16,7 @@ class ArenaThrows {
             blending:THREE.AdditiveBlending,opacity:.75,transparent:true,depthWrite:false}));
         this.trails.frustumCulled=false;this.trails.visible=false;world.add(this.trails);
         this.tail=new THREE.Vector3();
+        this.rotation=new THREE.Euler(0,0,0,"YXZ");
     }
     model(kind,resting=false) {
         const key=resting && kind!=="house"?kind+"-resting":kind;
@@ -77,37 +78,73 @@ class ArenaThrows {
         this.geometry.set(key,result);
         return result;
     }
-    launch(id,seat,kind,age) {
+    flightBatch(kind) {
+        if(this.flightBatches.has(kind))return this.flightBatches.get(kind);
+        const geometry=this.model(kind),shape=Arena_throwTemplate(geometry,0,false),vertices=shape.position.length/3;
+        this.geometry.delete(kind);geometry.dispose();
+        const lanes=Array.from({length:Math.ceil(this.limit/ArenaThrowBatchSize)},(_,index)=>({
+            batch:new ArenaThrowBatch(this.world,"arena-throw-flight-"+kind+"-"+index,
+                ArenaThrowBatchSize*vertices,{poseCount:ArenaThrowBatchSize,flight:true}),highWater:0,uploadThrough:0
+        }));
+        const group={lanes,shape,vertices,slots:new Array(this.limit),initialized:new Uint8Array(this.limit),
+            free:Array.from({length:this.limit},(_,i)=>this.limit-i-1)};
+        this.flightBatches.set(kind,group);
+        return group;
+    }
+    occupyFlight(item,group) {
+        const slot=group.free.pop();
+        if(slot===undefined)return false;
+        const laneIndex=Math.floor(slot/ArenaThrowBatchSize),pose=slot%ArenaThrowBatchSize;
+        const lane=group.lanes[laneIndex],batch=lane.batch,start=pose*group.vertices,offset=start*3;
+        if(!group.initialized[slot]){
+            batch.position.array.set(group.shape.position,offset);
+            batch.color.array.set(group.shape.color,offset);
+            batch.poseIndex.array.fill(pose,start,start+group.vertices);
+            group.initialized[slot]=1;
+            lane.uploadThrough=Math.max(lane.uploadThrough,pose+1);
+        }
+        batch.poses[pose].set(0,0,0,0);
+        group.slots[slot]=item;lane.highWater=Math.max(lane.highWater,pose+1);
+        item.flightGroup=group;item.flightSlot=slot;item.flightLane=laneIndex;item.flightPose=pose;item.head=new THREE.Vector3();
+        return true;
+    }
+    releaseFlight(item) {
+        const group=item.flightGroup;
+        if(!group)return;
+        const slot=item.flightSlot;
+        const laneIndex=item.flightLane,lane=group.lanes[laneIndex],pose=item.flightPose;
+        group.slots[slot]=null;group.free.push(slot);
+        lane.batch.poses[pose].w=0;
+        item.flightGroup=null;item.flightSlot=item.flightLane=item.flightPose=-1;
+        while(lane.highWater && !group.slots[laneIndex*ArenaThrowBatchSize+lane.highWater-1])lane.highWater--;
+    }
+    launch(id,seat,kind,age,eventTime) {
         const duration=1450+(id%11)*40;
         const release=180;
         const life=ArenaThrowSplats[kind]?ArenaThrowLife.stain:ArenaThrowLife.solid;
-        if(age>=duration+release+life || this.flights.length>=this.limit)return;
+        if(age>=duration+release+life || this.flights.length>=this.limit)return false;
         const now=performance.now(),start=now-age+release,hit=start+duration;
-        const phase=id*2.399963, reach=3.8+(id%9)*.44;
-        const yaw=phase%(2*Math.PI);
+        const random=Arena_eventRandom(id,eventTime);
+        const yaw=random()*2*Math.PI;
         const clamp=(n,max)=>Math.max(-max,Math.min(n,max));
-        const geometry=this.model(kind);
         this.impacts??=new ArenaThrowImpacts(this.world,solid=>this.model(solid,true));
+        const flightGroup=this.flightBatch(kind),flightShape=flightGroup.shape;
         const prop=ArenaThrowProps[kind],shape=this.impacts.solidModels.get(kind);
         const scale=prop?.scale??1;
         // Spawn ahead of the seated viewer and land on the open stage floor.
         const sin=Math.sin(seat.angle),cos=Math.cos(seat.angle);
         const from=new THREE.Vector3(seat.x-sin*.45-cos*.28,seat.y+1.22,seat.z-cos*.45+sin*.28);
-        const aimX=prop?reach*.71:reach, aimZ=prop?reach*(id%5===0?1.57:.94):reach;
-        const to=new THREE.Vector3(clamp(Math.cos(phase)*aimX,ArenaDeck.throwX),
-            ArenaDeck.top-(shape?.bottom??geometry.boundingBox.min.y)*scale,
-            clamp(Math.sin(phase)*aimZ,prop?ArenaDeck.halfDepth-.28:ArenaDeck.throwZ));
+        const aimX=(random()*2-1)*ArenaDeck.throwX,aimZ=(random()*2-1)*ArenaDeck.throwZ;
+        const to=new THREE.Vector3(clamp(aimX,ArenaDeck.throwX),
+            ArenaDeck.top-(shape?.bottom??flightShape.bottom)*scale,
+            clamp(aimZ,ArenaDeck.throwZ));
         const item={id,kind,from,to,start,hit,duration,expires:hit+life,yaw,cos:Math.cos(yaw),sin:Math.sin(yaw),
             prop,shape,scale,radius:shape?shape.radius*scale:0,height:shape?shape.height*scale:0};
         if(prop)item.supportHeight=item.height*prop.support;
         item.arc=5+Math.hypot(from.x-to.x,from.z-to.z)*.18;
-        if(hit>now){
-            item.mesh=new THREE.Mesh(geometry,this.material);
-            item.mesh.rotation.order="YXZ";
-            item.mesh.visible=false;
-            this.world.add(item.mesh);
-        }
+        if(!this.occupyFlight(item,flightGroup))return false;
         this.flights.push(item);
+        return true;
     }
     position(out,f,t){
         out.copy(f.from).lerp(f.to,t);
@@ -117,43 +154,62 @@ class ArenaThrows {
         const impacts=this.impacts;
         if(!impacts)return;
         impacts.expire(now);
+        impacts.placementWorkRemaining=ArenaThrowPlacementWork;
         const arrivals=this.arrivals;
+        let indexedSupports=false;
         let vertices=0;
         for(let i=this.flights.length-1;i>=0;i--){
             const f=this.flights[i],t=(now-f.start)/f.duration;
-            if(f.mesh && now<f.hit){
-                f.mesh.visible=t>=0;
+            if(now<f.hit){
                 if(t<0)continue;
-                this.position(f.mesh.position,f,t);
+                this.position(f.head,f,t);
                 if(f.prop && f.hit-now<100){
-                    const head=f.mesh.position;
+                    const head=f.head;
                     const bottom=head.y+f.shape.bottom*f.scale;
                     if(bottom<impacts.contactCeiling){
+                        if(!indexedSupports){
+                            impacts.grid.rebuild(impacts.solids);
+                            indexedSupports=true;
+                        }
                         const evicted=impacts.solids.length===impacts.solidLimit?impacts.solids[0]:null;
-                        const base=impacts.supportAt(head.x,head.z,evicted);
+                        const base=impacts.supportAt(head.x,head.z,evicted,impacts.grid.around(head.x,head.z));
                         if(base && bottom<=ArenaDeck.top+Arena_throwSurface(base,head.x,head.z)){
                             f.to.x=head.x;f.to.z=head.z;
                             f.expires-=f.hit-now;f.hit=now;
                         }
                     }
                 }
+                const settle=Math.max(0,(t-.78)/.22),angle=f.yaw+t*3.6;
+                const visualScale=1+(f.scale-1)*settle,roll=t*2.1*(1-settle)+(f.prop?.roll??0)*settle;
+                const lane=f.flightGroup.lanes[f.flightLane],slot=f.flightPose;
+                const landedAngle=angle+(2*Math.PI+f.yaw-angle)*settle;
+                lane.batch.poses[slot].set(f.head.x,f.head.y,f.head.z,visualScale);
+                const pitch=t*5.8+(2*Math.PI-t*5.8)*settle;
+                lane.batch.rotations[slot].setFromEuler(this.rotation.set(pitch,landedAngle,roll));
             }
             if(now>=f.hit){
-                f.mesh?.parent?.remove(f.mesh);
-                f.mesh=null;
+                this.releaseFlight(f);
                 this.flights.splice(i,1);
                 arrivals.push(f);
                 continue;
             }
-            if(!f.mesh)continue;
+            if(t<0)continue;
             this.position(this.tail,f,Math.max(0,t-.072));
             this.points.setXYZ(vertices++,this.tail.x,this.tail.y,this.tail.z);
-            const head=f.mesh.position;
+            const head=f.head;
             this.points.setXYZ(vertices++,head.x,head.y,head.z);
-            const settle=Math.max(0,(t-.78)/.22),angle=f.yaw+t*3.6;
-            f.mesh.scale.setScalar(1+(f.scale-1)*settle);
-            f.mesh.rotation.set(t*5.8+(2*Math.PI-t*5.8)*settle,
-                angle+(2*Math.PI+f.yaw-angle)*settle,t*2.1*(1-settle)+(f.prop?.roll??0)*settle);
+        }
+        for(const group of this.flightBatches.values())for(const lane of group.lanes){
+            lane.batch.count=lane.highWater*group.vertices;
+            if(lane.uploadThrough && lane.highWater){
+                const count=lane.uploadThrough*group.vertices;
+                for(const attr of lane.batch.attributes){
+                    attr.updateRange.count=count*attr.itemSize;
+                    attr.needsUpdate=true;
+                }
+                lane.uploadThrough=0;
+            }
+            lane.batch.publishPoses();
         }
         this.trails.visible=vertices>0;
         this.trails.geometry.setDrawRange(0,vertices);
@@ -172,17 +228,23 @@ class ArenaThrows {
         return !!(this.flights.length||this.impacts?.animating());
     }
     clear() {
-        for(const f of this.flights)f.mesh?.parent?.remove(f.mesh);
+        for(const f of this.flights)this.releaseFlight(f);
         this.flights.length=0;
         this.trails.visible=false;
         this.trails.geometry.setDrawRange(0,0);
+        for(const group of this.flightBatches.values()){
+            group.slots.fill(null);
+            group.free=Array.from({length:this.limit},(_,i)=>this.limit-i-1);
+            for(const lane of group.lanes){lane.highWater=0;lane.batch.clear();}
+        }
         this.impacts?.clear();
     }
     dispose() {
         this.clear();
         this.impacts?.dispose();
+        for(const group of this.flightBatches.values())for(const lane of group.lanes)Arena_disposeObject(lane.batch.mesh);
+        this.flightBatches.clear();
         for(const g of this.geometry.values())g.dispose();
         Arena_disposeObject(this.trails);
-        this.material.dispose();
     }
 }

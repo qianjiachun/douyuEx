@@ -110,6 +110,9 @@ function build() {
     __DOUYUEX_GUIDE_STANDS_WEBP__: "guide-stands.webp",
     __DOUYUEX_OH_LOW__: "oh-low.wav",
     __DOUYUEX_OH_HIGH__: "oh-high.wav",
+    __DOUYUEX_OH_MALE_01__: "oh-male-01.mp3",
+    __DOUYUEX_OH_MALE_02__: "oh-male-02.mp3",
+    __DOUYUEX_OH_MALE_03__: "oh-male-03.mp3",
   })) {
     const asset = fs.readFileSync(path.join(__dirname, "src/packages/Arena/assets", file));
     js = js.replace(token, asset.toString("base64"));
