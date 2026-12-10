@@ -109,6 +109,18 @@ class ArenaLocalCrowd {
             }
         }
     }
+    denseThrow(kind) {
+        const seats=[];
+        for(const [id,person] of this.people)if(person.simulated)seats.push(id);
+        const count=Math.min(96,seats.length);
+        let launched=0;
+        for(let i=0;i<count;i++){
+            const selected=i+Math.floor(Math.random()*(seats.length-i));
+            [seats[i],seats[selected]]=[seats[selected],seats[i]];
+            if(this.effect(seats[i],kind,0)===true)launched++;
+        }
+        return launched;
+    }
     event(){
         const catalog=Arena_catalog(),own=this.ownSeat(), home=catalog.blockAt(own);
         const choice=Math.random();

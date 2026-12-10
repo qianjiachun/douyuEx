@@ -1,3 +1,5 @@
+const Arena_nearbyFlagViewers=16;
+
 class ArenaScene {
     static async prepare(room, signal) {
         const world=new THREE.Scene();
@@ -23,6 +25,7 @@ class ArenaScene {
     constructor(field, screen, people, selectBlock, prepared) {
         this.field=field; this.screen=screen; this.people=people; this.selectBlock=selectBlock;
         this.events=new AbortController(); this.near=new Map(); this.actions=new Map();
+        this.flagSeats=new Set();this.distantFlags=[];
         this.flyKeys=new Set();this.lightSeats=new Map();this.lightRows=new Map();
         this.seat=null; this.mode="overview"; this.orbit=.38; this.elevation=.69; this.distance=157;
         this.zoom=68; this.face=0; this.ratio=Math.min(window.devicePixelRatio||1,1.2);
@@ -74,9 +77,9 @@ class ArenaScene {
                 float phase=(now-wave)-delta/1.05;
                 float rise=max(0.,1.-abs(phase-.3)/.3);
                 float age=now-animation.x;
-                float duration=animation.y>2.5?.72:1.9;
+                float duration=animation.y==3.?.72:1.9;
                 lift=(age>=0. && age<duration)?animation.y:0.;
-                motion=lift>2.5?smoothstep(0.,.18,age)*(1.-smoothstep(.18,.72,age)):
+                motion=lift==3.?smoothstep(0.,.18,age)*(1.-smoothstep(.18,.72,age)):
                     lift>1.5?smoothstep(0.,.34,min(age,1.9-age)):(.5+.5*cos(age*12.566)); scarf=scarfColor;
                 vec4 mv=modelViewMatrix*vec4(position+vec3(0.,.38*rise,0.),1.);
                 gl_Position=projectionMatrix*mv;
@@ -105,7 +108,17 @@ class ArenaScene {
                         gl_FragColor=vec4(mix(glow*.48,glow*.76+vec3(.24),core),1.);return;
                     }
                 }
-                if(lift>2.5 && distance(p,vec2(.72+.10*motion,.58-.33*motion))<.075) col=skin;
+                if(lift>3.5){
+                    float edge=.34-.12*motion+.028*sin(p.x*13.+sway);
+                    if(lift<4.5 && abs(p.x-.5)<.41 && p.y>edge-.17 && p.y<edge){
+                        gl_FragColor=vec4(scarf,1.);return;
+                    }
+                    if(abs(abs(p.x-.5)-.34)<.05 && p.y>=edge && p.y<.48){
+                        gl_FragColor=vec4(skin,1.);return;
+                    }
+                    p.y-=.13*motion;
+                }
+                if(lift==3. && distance(p,vec2(.72+.10*motion,.58-.33*motion))<.075) col=skin;
                 else if(lift>1.5 && lift<2.5 && abs(p.y-(.61-.54*motion))<.050 && abs(p.x-.5)<.43) col=scarf;
                 else if(distance(p,vec2(.5,.265))<.19) col=p.y<.30-.08*front+.22*abs(p.x-.5)?hair:skin;
                 else if(lift>.5 && lift<1.5 && abs(abs(p.x-.5)-(.045+.36*motion))<.068 && p.y>.35 && p.y<.55) col=skin;
@@ -141,11 +154,15 @@ class ArenaScene {
         },opts);
         f.addEventListener("pointerup",e=>{
             if(this.drag?.id!==e.pointerId)return;
-            if(this.drag.pickSeat && !this.drag.moved && this.mode==="overview") {
+            if(this.drag.pickSeat && !this.drag.moved) {
                 const rect=f.getBoundingClientRect(),ray=new THREE.Raycaster();
                 ray.setFromCamera(new THREE.Vector2(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height),this.camera);
-                const hit=ray.intersectObjects(this.hall.pickTargets)[0];
-                if(hit)this.selectBlock(hit.object.userData.section);
+                if(this.teamBoards?.[0].visible && !this.hall.grounds.visible && ray.intersectObjects(this.teamBoards).length){
+                    this.openDistribution?.();
+                }else if(this.mode==="overview"){
+                    const hit=ray.intersectObjects(this.hall.pickTargets)[0];
+                    if(hit)this.selectBlock(hit.object.userData.section);
+                }
             }
             this.drag=null;
         },opts);
@@ -256,23 +273,70 @@ class ArenaScene {
         if(!this.positions.has(id))this.positions.set(id,Arena_catalog().seat(id));
         return this.positions.get(id);
     }
+    teamDistribution(rows){
+        const hasTeams=rows!==null;
+        if(this.hasTeams!==hasTeams){this.hasTeams=hasTeams;this.crowdDirty=true;}
+        if(rows===null){
+            for(const board of this.teamBoards??[])board.visible=false;
+            this.invalidate();return;
+        }
+        if(!this.teamBoards){
+            const canvas=document.createElement("canvas");canvas.width=1536;canvas.height=112;
+            this.teamBoardContext=canvas.getContext("2d");
+            this.teamBoardTexture=new THREE.Texture(canvas);
+            this.teamBoardTexture.minFilter=THREE.LinearFilter;
+            this.teamBoardTexture.generateMipmaps=false;
+            this.teamBoardTexture.arenaShared=true;
+            this.teamBoards=Array.from({length:4},(_,face)=>{
+                const point=Arena_facePoint(face,0,ArenaDisplay.y-ArenaDisplay.height/2-1.8,.13);
+                const geometry=new THREE.PlaneGeometry(19,1.38);
+                const material=new THREE.MeshBasicMaterial({map:this.teamBoardTexture});
+                const board=new THREE.Mesh(geometry,material);
+                board.position.fromArray(point);board.rotation.y=face*Math.PI/2;
+                this.world.add(board);return board;
+            });
+        }
+        const ctx=this.teamBoardContext;
+        ctx.fillStyle="#142033";ctx.fillRect(0,0,1536,112);
+        ctx.fillStyle="#283a54";ctx.fillRect(0,0,1536,4);ctx.fillRect(0,108,1536,4);
+        ctx.textBaseline="middle";ctx.font="bold 46px Arial, Microsoft YaHei, sans-serif";
+        ctx.fillStyle="#f2f6fb";ctx.fillText("主队分布",28,57,215);
+        if(!rows.length){ctx.fillStyle="#aebecf";ctx.fillText("暂无主队数据",273,57,1190);}
+        rows.slice(0,4).forEach(({team,count},i)=>{
+            const x=268+i*310;
+            const logo=this.teamLogo?.(team);
+            if(logo)Arena_drawTeamLogo(ctx,logo,x+11,20,57,72);
+            ctx.fillStyle="#f2f6fb";ctx.fillText(team.name,x+77,57,113);
+            ctx.fillStyle="#c9def3";ctx.fillText(count.toLocaleString()+" 人",x+200,57,103);
+        });
+        this.teamBoardTexture.needsUpdate=true;
+        for(const board of this.teamBoards)board.visible=true;
+        this.invalidate();
+    }
+    writeFarAction(i,id,profile){
+        const action=this.actions.get(id),tint=this.tint,attr=this.attributes;
+        const texturedFlag=action?.kind==="flag" && this.flagSeats.has(id);
+        attr.animation.setXY(i,action?.start??-20,texturedFlag?5:action?.animation??0);
+        tint.setHex(action?.team?.color??Arena_catalog().palette.scarf[profile.scarf]);
+        attr.scarfColor.setXYZ(i,tint.r,tint.g,tint.b);
+    }
     writeFar(i,id,profile){
         const p=this.location(id),attr=this.attributes,tint=this.tint || (this.tint=new THREE.Color()),palette=Arena_catalog().palette;
         this.indices.set(id,i);this.ids[i]=id;
         attr.position.setXYZ(i,p.x,p.y+.88,p.z);
         attr.figure.setXYZ(i,profile.gender===1?1:0,palette.skin[profile.skin],palette.dye[profile.dye]);
         attr.rowPulse.setX(i,this.lightRows.get(id-p.col)??-20);
-        tint.setHex(palette.scarf[profile.scarf]);attr.scarfColor.setXYZ(i,tint.r,tint.g,tint.b);
         tint.setHex(ArenaGlowColors[profile.scarf]);attr.glowColor.setXYZ(i,tint.r,tint.g,tint.b);
         tint.setHex(palette.jersey[profile.jersey]);attr.color.setXYZ(i,tint.r,tint.g,tint.b);
-        const action=this.actions.get(id);
-        attr.animation.setXY(i,action?.start??-20,action?.animation??0);
+        this.writeFarAction(i,id,profile);
     }
     changed(ids){
+        for(const id of ids??this.actions.keys())if(!this.people.has(id))this.actions.delete(id);
+        const anchor=this.crowdAnchor();
         if(!ids || this.crowdDirty || ids.some(id=>{
-            const p=this.location(id);
-            const eye=this.mode==="fly"?this.camera.position:this.seat!==null?this.point:null;
-            return this.near.has(id) || (eye && Math.hypot(eye.x-p.x,eye.z-p.z)<7);
+            if(this.near.has(id))return true;
+            if(!this.people.has(id))return this.flagSeats.has(id);
+            return anchor && !this.indices.has(id) && (id===this.seat || this.crowdDistance(id,anchor)<=this.nearDistance);
         })){
             this.crowdDirty=true;this.invalidate();return;
         }
@@ -283,7 +347,6 @@ class ArenaScene {
                 if(index===undefined)index=this.ids.length;
                 this.writeFar(index,id,profile);
             }else{
-                this.actions.delete(id);
                 if(index===undefined)continue;
                 this.indices.delete(id);
                 const last=this.ids.pop();
@@ -304,10 +367,11 @@ class ArenaScene {
         this.actions.clear();this.uniforms.wave.value=-20;this.uniforms.lightStart.value=-20;this.light=null;this.lightSeats.clear();this.lightRows.clear();
         this.until=0;this.crowdDirty=true;this.invalidate();
     }
-    effect(id,kind,age=0,direction=1) {
+    effect(id,kind,age=0,direction=1,eventTime) {
+        let throwAccepted;
         if(["egg","house","tomato","rose","poop","trophy"].includes(kind)){
             this.throws??=new ArenaThrows(this.world);
-            this.throws.launch(id,this.location(id),kind,age);
+            throwAccepted=this.throws.launch(id,this.location(id),kind,age,eventTime);
             kind="throw";
         }
         const start=(performance.now()-age)/1000;
@@ -333,16 +397,19 @@ class ArenaScene {
             this.uniforms.direction.value=direction===-1?-1:1;
             this.sweepStage(start*1000,performance.now());
         }else{
-            const animation=kind==="throw"?3:kind==="scarf"?2:1;
-            this.actions.set(id,{kind,start,animation});
+            const animation=kind==="flag"?4:kind==="throw"?3:kind==="scarf"?2:1;
+            this.actions.set(id,{kind,start,animation,team:kind==="flag"?direction:null});
             const i=this.indices.get(id);
-            if(i!==undefined){
-                this.attributes.animation.setXY(i,start,animation);
+            const profile=this.people.get(id);
+            if(i!==undefined&&profile){
+                this.writeFarAction(i,id,profile);
                 this.dirtyRange("animation",i);
+                this.dirtyRange("scarfColor",i);
             }
         }
         this.until=Math.max(this.until||0,(start+(kind==="wave"?7:2))*1000);
         if(!this.frame && !this.closed && !document.hidden)this.frame=requestAnimationFrame(this.draw);
+        return throwAccepted;
     }
     dirtyRange(name,index){
         const a=this.attributes[name],r=a.updateRange,offset=index*a.itemSize;
@@ -350,25 +417,55 @@ class ArenaScene {
         r.offset=r.count>0?Math.min(r.offset,offset):offset;
         r.count=end-r.offset;a.needsUpdate=true;
     }
+    crowdAnchor(){
+        if(this.mode==="fly")return this.camera.position;
+        return this.seat!==null && ["seat","first","preview"].includes(this.mode)?this.point:null;
+    }
+    crowdDistance(id,anchor){
+        const p=this.location(id),height=this.mode==="fly"?1:0;
+        return (anchor.x-p.x)**2+(anchor.y-p.y-height)**2+(anchor.z-p.z)**2;
+    }
     rebuildCrowd(cameraOnly=false) {
-        const near=new Map();
-        if(this.mode==="fly" || (this.seat!==null && ["seat","first","preview"].includes(this.mode))){
-            const anchor=this.mode==="fly"?this.camera.position:this.point;
+        const near=new Map(),flagSeats=new Set();
+        const anchor=this.crowdAnchor();
+        this.nearDistance=49;
+        if(anchor){
             const closest=[];
+            const actorLimit=this.lowDetail?6:14;
+            const limit=this.hasTeams?Arena_nearbyFlagViewers:actorLimit;
             for(const id of this.people.keys()){
-                if(this.mode==="first" && id===this.seat)continue;
-                const p=this.location(id);
-                const distance=(anchor.x-p.x)**2+(anchor.z-p.z)**2+(this.mode==="fly"?(anchor.y-p.y-1)**2:0);
-                if(distance<49)closest.push({id,distance});
+                if(id===this.seat)continue;
+                const distance=this.crowdDistance(id,anchor),last=closest[limit-1];
+                if(!this.hasTeams && distance>=49)continue;
+                if(last && (distance>last.distance || distance===last.distance && id>last.id))continue;
+                let at=closest.length;
+                while(at && (distance<closest[at-1].distance || distance===closest[at-1].distance && id<closest[at-1].id))at--;
+                closest.splice(at,0,{id,distance});
+                if(closest.length>limit)closest.pop();
             }
-            closest.sort((a,b)=>a.distance-b.distance);
-            for(const {id,distance} of closest.slice(0,this.lowDetail?6:14)){
+            if(this.hasTeams)this.nearDistance=closest[limit-1]?.distance??Infinity;
+            if(this.hasTeams)for(const {id} of closest)flagSeats.add(id);
+            const eyeLevel=this.mode==="first" || this.mode==="preview";
+            if(this.people.has(this.seat) && (this.mode==="seat" || this.mode==="preview" || (
+                this.mode==="fly" && this.crowdDistance(this.seat,anchor)<49
+            )))near.set(this.seat,eyeLevel?1:0);
+            for(const {id,distance} of closest){
+                if(distance>=49 || near.size>=actorLimit)break;
                 // In eye-level views, immediate neighbours wave closer to their torso.
-                const eyeLevel=this.mode==="first" || this.mode==="preview";
                 near.set(id,eyeLevel?1-THREE.Math.smoothstep(distance,.85**2,1.55**2):0);
             }
         }
-        if(cameraOnly && near.size===this.near.size && [...near.keys()].every(id=>this.near.has(id)))return;
+        const previousFlagSeats=this.flagSeats;
+        this.flagSeats=flagSeats;
+        if(cameraOnly && near.size===this.near.size && [...near.keys()].every(id=>this.near.has(id))){
+            for(const id of new Set([...previousFlagSeats,...flagSeats])){
+                const index=this.indices.get(id);
+                if(index===undefined || this.actions.get(id)?.kind!=="flag" || previousFlagSeats.has(id)===flagSeats.has(id))continue;
+                this.attributes.animation.setY(index,flagSeats.has(id)?5:4);
+                this.dirtyRange("animation",index);
+            }
+            return;
+        }
         for(const [id,rig] of this.near) if(!near.has(id)||this.people.get(id)!==rig.profile) {
             Arena_disposeObject(rig.root);this.near.delete(id);
         }
@@ -390,6 +487,35 @@ class ArenaScene {
         }
         for(const a of Object.values(attr)) { a.updateRange.offset=0;a.updateRange.count=Math.max(i*a.itemSize,1);a.needsUpdate=true; }
         this.crowd.geometry.setDrawRange(0,i); this.crowdDirty=false;
+    }
+    drawDistantFlags(seconds,wave){
+        let used=0;
+        for(const id of this.flagSeats){
+            if(this.near.has(id))continue;
+            const action=this.actions.get(id);
+            if(action?.kind!=="flag")continue;
+            const age=seconds-action.start;
+            if(age<=0||age>=1.9)continue;
+            const lift=THREE.Math.smoothstep(Math.min(age,1.9-age),0,.34);
+            const texture=this.flagTexture?.(action.team);
+            if(!texture)continue;
+            let flag=this.distantFlags[used++];
+            if(!flag){
+                if(!this.distantFlagGeometry){
+                    this.distantFlagGeometry=new THREE.PlaneGeometry(.88,.43);
+                    this.distantFlagGeometry.arenaFigureShared=true;
+                }
+                flag=new THREE.Mesh(this.distantFlagGeometry,new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide}));
+                this.distantFlags.push(flag);this.world.add(flag);
+            }
+            const p=this.location(id),eye=this.camera.position;
+            flag.material.map=texture;
+            flag.position.set(p.x,p.y+1.10+.76*lift+.38*wave(p.angle),p.z);
+            flag.rotation.y=Math.atan2(eye.x-p.x,eye.z-p.z)+.17*Math.sin(age*10+id);
+            flag.scale.set(.80+.20*lift,.75+.25*lift,1);
+            flag.visible=true;
+        }
+        for(let i=used;i<this.distantFlags.length;i++)this.distantFlags[i].visible=false;
     }
     resize() {
         const width=Math.max(1,this.field.clientWidth),height=Math.max(1,this.field.clientHeight);
@@ -559,9 +685,11 @@ class ArenaScene {
             const p=this.location(id);
             const duration=action?.kind==="throw"?.72:1.9;
             const joinAge=seconds-(this.lightSeats.get(id)??-20);
-            rig.pose(age>=0 && age<duration?action?.kind:null,age,wave(p.angle),Math.sin(seconds*2.4+p.x*2.9+p.z*1.3),rig.closeSeat,
-                joinAge>=0 && joinAge<1.8?Math.sin(Math.PI*joinAge/1.8):0);
+            const kind=age>=0 && age<duration?action?.kind:null;
+            rig.pose(kind,age,wave(p.angle),Math.sin(seconds*2.4+p.x*2.9+p.z*1.3),rig.closeSeat,
+                joinAge>=0 && joinAge<1.8?Math.sin(Math.PI*joinAge/1.8):0,kind==="flag"?this.flagTexture?.(action.team):null);
         }
+        if(this.flagSeats.size||this.distantFlags.length)this.drawDistantFlags(seconds,wave);
         const lightAge=seconds-(this.light?.start??-20);
         if(waveAge<7||lightAge<6||this.hasWave) {
             for(const [angle,strip] of this.hall.lights){
@@ -603,6 +731,8 @@ class ArenaScene {
         this.closed=true;clearTimeout(this.glowTimer);cancelAnimationFrame(this.frame);this.events.abort();this.observe?.disconnect();
         this.throws?.dispose();
         if(this.world)Arena_disposeObject(this.world);
+        this.teamBoardTexture?.dispose();
+        this.distantFlagGeometry?.dispose();
         this.renderer?.dispose();this.renderer?.forceContextLoss?.();this.renderer?.domElement.remove();
     }
 }

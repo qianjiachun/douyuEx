@@ -2,7 +2,11 @@ function Arena_disposeObject(root) {
     root.traverse(obj=>{
         obj.skeleton?.boneTexture?.dispose();
         if(!obj.geometry?.arenaFigureShared)obj.geometry?.dispose();
-        if (obj.material) { obj.material.map?.dispose(); obj.material.dispose(); }
+        if (obj.material) {
+            const map=obj.material.map;
+            if(!map?.arenaShared)map?.dispose();
+            obj.material.dispose();
+        }
     });
     root.parent?.remove(root);
 }
@@ -187,17 +191,22 @@ function Arena_actor(profile,seated) {
     const stick=Arena_glowStick(profile);
     arms[1].elbow.add(stick);
     banner.visible=false;
-    const grip=new THREE.Vector3();
-    function pose(kind,age,wave=0,sway=0,closeSeat=0,cheering=0) {
+    const grip=new THREE.Vector3(),otherGrip=new THREE.Vector3();
+    let flag;
+    function palm(target,{arm,elbow,mesh}){
+        return target.set(0,-.18,.025).applyQuaternion(elbow.quaternion).add(elbow.position)
+            .applyQuaternion(arm.quaternion).multiply(mesh.scale).add(mesh.position);
+    }
+    function pose(kind,age,wave=0,sway=0,closeSeat=0,cheering=0,flagTexture=null) {
         const t=Math.max(0,Math.min(1,age/1.9)), power=kind?Math.min(1,t*9,(1-t)*9):0;
         const lift=THREE.Math.smoothstep(Math.min(age,1.9-age),0,.34);
         const open=.5+.5*Math.cos(age*Math.PI*4);
         for(let i=0;i<2;i++){
             const sign=i?1:-1;
-            const {arm,elbow}=arms[i],clap=kind==="clap",raised=kind==="scarf";
+            const {arm,elbow}=arms[i],clap=kind==="clap",raised=kind==="scarf"||kind==="flag";
             arm.rotation.z=sign*(raised?.31*lift:clap?(-.34+.99*open)*power:wave*2.4);
             arm.rotation.x=raised?-.48-2.30*lift:clap?-.16-1.03*power:seated?-.31:-.16;
-            arms[i].mesh.scale.y=raised?1+.50*lift:1;
+            arms[i].mesh.scale.y=raised?1+(kind==="flag"?.78:.50)*lift:1;
             elbow.rotation.x=raised?-.58+.31*lift:clap?-.52-.36*power:-.54;
             elbow.rotation.z=clap?sign*(-.96+1.24*open)*power:0;
         }
@@ -223,12 +232,28 @@ function Arena_actor(profile,seated) {
         banner.visible=kind==="scarf" && lift>.015;
         if(banner.visible){
             // Follow the palm through both joints, in the torso's coordinate system.
-            const right=arms[1];
-            grip.set(0,-.18,.025).applyQuaternion(right.elbow.quaternion).add(right.elbow.position)
-                .applyQuaternion(right.arm.quaternion).multiply(right.mesh.scale).add(right.mesh.position);
+            palm(grip,arms[1]);
             banner.position.set(0,grip.y,grip.z+.017);
             banner.scale.x=grip.x/.41;
         }
+        if(kind==="flag" && flagTexture && lift>.015){
+            if(!flag){
+                const geometry=new THREE.PlaneBufferGeometry(.9,.43,12,4);
+                geometry.translate(0,.215,0);
+                flag=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({map:flagTexture,side:THREE.DoubleSide}));
+                upper.add(flag);
+            }
+            flag.visible=true;flag.material.map=flagTexture;
+            palm(grip,arms[1]);palm(otherGrip,arms[0]);
+            flag.position.copy(grip).lerp(otherGrip,.5);flag.position.z+=.03;
+            flag.scale.x=(grip.x-otherGrip.x)/.9;
+            const cloth=flag.geometry.attributes.position;
+            for(let i=0;i<cloth.count;i++){
+                const x=cloth.getX(i),y=cloth.getY(i);
+                cloth.setZ(i,.12*(y/.43)*Math.sin(x*10-age*11));
+            }
+            cloth.needsUpdate=true;
+        }else if(flag)flag.visible=false;
     }
     pose(null,0);
     return {root,pose};
@@ -265,7 +290,7 @@ class ArenaDressingRoom {
         this.angle=key==="name"?Math.PI+.16:-.26;
         this.draw();
     }
-    cheer() { this.started=performance.now(); this.draw(); }
+    cheer(texture) {this.flagTexture=texture;this.started=performance.now();this.draw();}
     draw() {
         cancelAnimationFrame(this.frame);
         const w=this.host.clientWidth,h=this.host.clientHeight;
@@ -277,11 +302,12 @@ class ArenaDressingRoom {
         const age=(performance.now()-(this.started??-5000))/1000;
         const face=["hair","dye","hat","glasses","skin","gender"].includes(this.framing);
         const framed=face||this.framing==="jersey"||this.framing==="name";
-        const distance=face?1.42:framed?2.30:3.62;
-        const height=face?1.30:framed?1.02:.77;
+        const raisingFlag=age<1.9 && this.flagTexture;
+        const distance=raisingFlag?5.30:face?1.42:framed?2.30:3.62;
+        const height=raisingFlag?1.06:face?1.30:framed?1.02:.77;
         this.camera.position.set(0,height+.10,distance);this.camera.lookAt(new THREE.Vector3(0,height,0));
         this.chair.rotation.y=this.angle;this.actor.root.rotation.y=this.angle;
-        this.actor.pose(age<1.9?"scarf":"rest",age);
+        this.actor.pose(age<1.9?(raisingFlag?"flag":"scarf"):null,age,0,0,0,0,this.flagTexture);
         this.renderer.render(this.scene,this.camera);
         if(age<1.9)this.frame=requestAnimationFrame(()=>this.draw());
     }

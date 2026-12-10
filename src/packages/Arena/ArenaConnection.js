@@ -31,7 +31,7 @@ class ArenaConnection {
             if (!data) return;
             const catalog = Arena_catalog();
             if (data.type === "occupied") {
-                if(catalog.blockAt(data.seat) && data.profile) h.change(data.seat,catalog.profile(data.profile));
+                if(catalog.blockAt(data.seat) && data.profile) h.change(data.seat,catalog.seatProfile(data.profile));
                 h.rejected(data.seat);h.refresh();return;
             }
             if (data.type === "seat" && catalog.blockAt(data.seat)) return h.seated(data.seat);
@@ -63,7 +63,7 @@ class ArenaConnection {
                 this.seq = data.seq;
             }
             for (const [id, profile] of data.seats) {
-                if (catalog.blockAt(id)) h.change(id, profile ? catalog.profile(profile) : null);
+                if (catalog.blockAt(id)) h.change(id, profile ? catalog.seatProfile(profile) : null);
             }
             if (data.type === "snapshot") {
                 h.resumed(catalog.blockAt(data.seat) ? data.seat : null);
@@ -71,7 +71,7 @@ class ArenaConnection {
             }
             if (Array.isArray(data.events)) for (const [id,kind,time,detail] of data.events) {
                 if (catalog.blockAt(id) && catalog.reactions.includes(kind) && Number.isFinite(time))
-                    h.effect(id,kind,Math.max(0,Date.now()+this.offset-time),detail);
+                    h.effect(id,kind,Math.max(0,Date.now()+this.offset-time),detail,time);
             }
             h.status("同场 " + data.count + " 人");
             if(data.type==="snapshot")h.refresh();else if(data.seats.length)h.refresh(data.seats.map(row=>row[0]));

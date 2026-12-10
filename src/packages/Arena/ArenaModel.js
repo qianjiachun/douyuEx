@@ -5,6 +5,16 @@ const ArenaDeck = {
     walkoutX:2.25, walkouts:[[-19,-9.5],[9.5,25]], boothInner:6.6, boothOuter:11.15, boothDepth:6.5,
     throwX:5.4, throwZ:7.2, slideX:17.5, slideZ:17.2, colors:[0x63e1ef,0xff9b62]
 };
+function Arena_eventRandom(id,eventTime,salt=0) {
+    let state=(Math.imul(id+1,0x9e3779b1)^Math.trunc(eventTime??performance.now())^salt)>>>0;
+    return ()=>{
+        state=(state+0x6d2b79f5)>>>0;
+        let value=state;
+        value=Math.imul(value^(value>>>15),value|1);
+        value^=value+Math.imul(value^(value>>>7),value|61);
+        return ((value^(value>>>14))>>>0)/4294967296;
+    };
+}
 function Arena_deckHalfWidth(z) {
     const {halfWidth,halfDepth,cornerX,cornerZ}=ArenaDeck;
     return halfWidth-Math.max(0,Math.abs(z)-cornerZ)*(halfWidth-cornerX)/(halfDepth-cornerZ);
