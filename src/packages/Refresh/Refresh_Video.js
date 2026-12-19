@@ -1,16 +1,17 @@
-let video_num = 0;
 function initPkg_Refresh_Video() {
+    let video_num = 0;
     let timer = setInterval(() => {
+        // 提前计数，避免节点查询异常导致无限轮询
+        if (++video_num >= 100) {
+            clearInterval(timer);
+        }
+
         const controlbar = getValidDom([".right-e7ea5d", ".right-17e251"]);
         if (controlbar) {
             clearInterval(timer);
             initPkg_Refresh_Video_Dom();
             initPkg_Refresh_Video_Func();
             initPkg_Refresh_Video_Set();
-        }
-        video_num++;
-        if (video_num >= 100) {
-            clearInterval(timer);
         }
     }, 1500);
 }
@@ -24,8 +25,11 @@ function Refresh_Video_insertIcon() {
     a.innerText = "隐藏礼物栏";
     let b = document.getElementsByClassName("menu-da2a9e")[0];
     b.insertBefore(a, b.childNodes[b.childNodes.length -1]);
+}
 
-    if (!document.getElementById("refresh-video3")) {
+function Refresh_Video_insertSwitch(dialog) {
+    let a = document.getElementById("refresh-video3");
+    if (!a) {
         a = document.createElement("div");
         a.id = "refresh-video3";
         a.title = "点击隐藏礼物栏";
@@ -36,9 +40,9 @@ function Refresh_Video_insertIcon() {
             </div>
         </div>`;
         a.style = "position:absolute;left:18px;bottom:58px;padding:0 10px;height:28px;border-radius:14px;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);color:#fff;z-index:9999;cursor:pointer;user-select:none;opacity:0;transform:scale(.9);transition:opacity .15s ease,transform .15s ease,background-color .15s ease,box-shadow .3s ease;pointer-events:none;";
-        b = document.getElementById("js-player-dialog");
-        if (b) b.insertBefore(a, b.childNodes[0]);
+        dialog.insertBefore(a, dialog.firstChild);
     }
+    return a;
 }
 
 function initPkg_Refresh_Video_Func() {
@@ -79,9 +83,7 @@ function initPkg_Refresh_Video_Func() {
         if (isBeta) dom_player_toolbar.parentElement.style = "z-index:20";
     }
 
-    let dom = getValidDom([".layout-Player-video", ".stream__T55I3"]);
-    let dom_video = document.getElementsByClassName("room-Player-Box")[0];
-    let refresh_video3 = document.getElementById("refresh-video3");
+    let refresh_video3;
     let timer_timeout = 0;
     let isHoveringRefresh3 = false;
 
@@ -107,14 +109,33 @@ function initPkg_Refresh_Video_Func() {
         }, 2000);
     }
 
-    if (dom && refresh_video3) {
-        dom.addEventListener("mouseenter", () => { setRefreshVideo3Show(); });
-        dom.addEventListener("mouseleave", () => { hideRefreshVideo3(); });
-    }
-    if (dom_video && refresh_video3) {
-        dom_video.addEventListener("mousemove", () => { setRefreshVideo3Show(); });
-    }
-    if (refresh_video3) {
+    // 浮层可能晚于控制栏加载，只重试悬浮按钮，不阻塞右键菜单和设置恢复
+    let attempts = 0;
+    function initRefreshVideo3() {
+        const dialog = document.getElementById("js-player-dialog");
+        const video = getValidDom([".layout-Player-video", ".stream__T55I3"]);
+        const box = document.getElementsByClassName("room-Player-Box")[0];
+        // 视频区域和播放器容器至少有一个就绪，才能监听鼠标事件
+        if (!dialog || (!video && !box)) {
+            if (++attempts < 100) {
+                setTimeout(initRefreshVideo3, 1500);
+            }
+            return;
+        }
+
+        refresh_video3 = Refresh_Video_insertSwitch(dialog);
+        // 等待浮层期间可能已恢复设置或通过右键切换，按礼物栏当前状态同步按钮
+        if (document.querySelector(".PlayerToolbar-ContentRow")?.style.visibility === "hidden") {
+            refresh_video3.title = "点击显示礼物栏";
+            updateRefreshSwitchUI(true);
+        }
+        if (video) {
+            video.addEventListener("mouseenter", setRefreshVideo3Show);
+            video.addEventListener("mouseleave", hideRefreshVideo3);
+        }
+        if (box) {
+            box.addEventListener("mousemove", setRefreshVideo3Show);
+        }
         refresh_video3.addEventListener("mouseenter", () => {
             isHoveringRefresh3 = true;
             refresh_video3.style.transition = "opacity .15s ease,transform .15s ease,background-color .15s ease,box-shadow .3s ease";
@@ -129,6 +150,10 @@ function initPkg_Refresh_Video_Func() {
             refresh_video3.style.transform = "scale(1)";
             refresh_video3.style.backgroundColor = "rgba(0,0,0,.55)";
             setRefreshVideo3Show();
+        });
+        refresh_video3.addEventListener("click", (e) => {
+            e.stopPropagation();
+            toggleRefreshVideo();
         });
     }
 
@@ -194,12 +219,7 @@ function initPkg_Refresh_Video_Func() {
         toggleRefreshVideo();
     });
 
-    if (refresh_video3) {
-        refresh_video3.addEventListener("click", (e) => {
-            e.stopPropagation();
-            toggleRefreshVideo();
-        });
-    }
+    initRefreshVideo3();
 }
 
 function updateRefreshSwitchUI(isSimpleMode) {
@@ -259,9 +279,7 @@ function initPkg_Refresh_Video_Set() {
             dom_refresh.innerText = "✓ 隐藏礼物栏";
             refresh_Video_setStyle();
             resizeWindow();
-            setTimeout(() => {
-                updateRefreshSwitchUI(true);
-            }, 500);
+            updateRefreshSwitchUI(true);
         }
     }
 }
